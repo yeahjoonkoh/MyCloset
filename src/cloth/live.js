@@ -27,7 +27,8 @@ export const LIVE = {
                         // fabric crinkly (paper-like 2 cm creases); jersey folds are rounder
   thickness: 0.45,      // cm skin offset while moving (the rest drape uses 0.3): the 2 cm cloth triangles must clear a curved, skinned surface
   maxRelSpeed: 500,     // cm/s relative to the body
-  teleportCm: 15,
+  teleportCm: 15,       // a bone moving more than this + jumpSpeed x the elapsed time between two poses = jump
+  jumpSpeed: 600,       // cm/s: faster than any bone in the clips; slower pose messages are ordinary motion, not jumps
   blendFrames: 15,      // frames simulated through a pose jump (0.25 s)
   dressFrames: 30,      // frames from the rest pose to the first pose (start / recovery)       // a bone moving more than this between two poses = jump (seek, clip switch while paused)
   sleepSpeed: 0.8, sleepAfter: 0.8,
@@ -139,7 +140,7 @@ export class LiveSim {
    */
   pose(T, B, teleport = false) {
     const P = this.P, dtF = 1 / P.fps;
-    if (!this.started || teleport || this._jump(B)) {
+    if (!this.started || teleport || this._jump(B, T - this.TB)) {
       if (!this.started) this._dress(B, P.dressFrames); else { this.resets++; this._blend(B, P.blendFrames); }
       this.TA = this.TB = this.T = T;
       this.started = true;
@@ -157,11 +158,17 @@ export class LiveSim {
     return steps;
   }
 
-  _jump(B) {
+  /**
+   * A jump (seek, clip switch while paused) moves bones further than real motion could in the time
+   * between the two poses. Time-aware: when pose messages come further apart (a slow frame, a slow
+   * machine) the bones have legitimately moved further; a fixed distance turned that into a 15-frame
+   * blend, which made the next message later still (a spiral down to ~3 cloth updates per second).
+   */
+  _jump(B, dt) {
     if (!this.started) return false;
     let m = 0;
     for (let b = 0; b < this.nb; b++) { const o = 12 * b + 3; m = Math.max(m, Math.abs(B[o] - this.PB[o]), Math.abs(B[o + 4] - this.PB[o + 4]), Math.abs(B[o + 8] - this.PB[o + 8])); }
-    return m > this.P.teleportCm;
+    return m > this.P.teleportCm + this.P.jumpSpeed * Math.max(0, dt);
   }
 
   _still() { for (let i = 0; i < this.PA.length; i++) if (Math.abs(this.PA[i] - this.PB[i]) > 1e-5) return false; return true; }

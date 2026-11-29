@@ -1132,3 +1132,20 @@ never the simulation in progress.**
   held, 99-100 % uneven steps on 120 / 144 Hz screens). DELAY 3/60 s, ring 6: 0 % held, 0 % uneven
   at 60 / 120 / 144 Hz. The simulation itself is unchanged (cloth drawn on the current pose; only
   its own swing is shown 50 ms late). Tests ALL PASS, build OK, console clean.
+- 2026-11-29 (user: "still about 2-3 frames per second; I want real-time change by physics like
+  before; remove the shell garment type, remove follow-body cloth motion, one type only"):
+  **Cause of the 2-3 fps cloth:** reproduced (page 11 fps, cloth updated 3.5 times per second):
+  every pose message simulated 15 frames — the jump blend. `live.js` called any bone moving
+  > 15 cm between two pose messages a jump, regardless of the time between them; one slow message
+  (shader compile, GC) let bones legitimately move > 15 cm, the 15-frame blend (~300 ms) made the
+  next message later still, and so on (never recovers; the substep ladder never adapted because
+  blends are not accounted). Fix: jump = displacement > teleportCm + jumpSpeed (600 cm/s) x the
+  time between the poses (explicit teleports — seek, clip switch, tab wake — still blend). After:
+  cloth updates 8.8-9.4 per second at 11.6-11.9 page fps in the GPU-less container (vs 3.5), ladder
+  adapts (6-8 substeps, 9-12 ms per frame), 0 watchdog restarts in 24 s of run + dance.
+  **One garment type:** Shell mode and the Follow-body cloth motion removed from the UI and from
+  `Stitched` (no `setMode` / `setMotion`; the shell geometry is still computed for the fit numbers,
+  the cover and the arm hang, never shown). A watchdog give-up now restarts the live simulation
+  from the settled drape at once (hidden behind the veil while re-dressed) instead of following the
+  body. Tests ALL PASS, build OK, console clean. Known physics limits unchanged (Round 10 list; a
+  too-tight size crumples in the dance).

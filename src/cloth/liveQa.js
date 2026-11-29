@@ -20,7 +20,7 @@ export function liveQa({ stitched, animator, mannequin, jiggle, render, tick, dr
     get active() { return L().active; },
     get ready() { return L().ready; },
     get fit() { return stitched.liveFit; },
-    get fallback() { return stitched.fallback; },
+    get restarts() { return stitched.restarts; },
     async whenReady() {
       for (let i = 0; i < 1500 && !(L().active && L().ready); i++) await new Promise((r) => setTimeout(r, 20));
       return L().ready;

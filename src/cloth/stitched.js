@@ -1,13 +1,12 @@
-// "Stitched" garment mode (WP20 + WP21): main-thread controller of the cloth worker. Watches the
-// body / size / detail, re-drapes (debounced), shows the sewing live (or skips to the result),
-// binds the settled cloth to the body, hides the covered skin and feeds the real-tension fit map.
-// Cloth motion (WP21): 'live' simulates the settled cloth while the body moves (liveClient.js);
-// 'off' lets it follow the body by skinning (the WP20 stopgap, also the fallback when the
-// simulation's watchdog gives up). The cloth is drawn only when settled: during any re-drape it is
-// hidden (the UI shows a fitting veil), and while a clip plays it stays hidden until the live
-// simulation has dressed the new drape onto the moving body. (Developer option showSewing: the old
-// behaviour, the sewing is shown and a re-drape while a clip plays keeps the old cloth on the body
-// (following it) until the new one has settled at rest, then the simulation resumes.
+// The garment (WP20 + WP21; one type since Round 11): main-thread controller of the cloth worker.
+// Watches the body / size / product, re-drapes (debounced), binds the settled cloth to the body,
+// hides the covered skin and feeds the real-tension fit map. The settled cloth is always simulated
+// live while the body moves (liveClient.js); there is no shell shirt and no follow-the-body mode.
+// The cloth is drawn only when settled: during any re-drape it is hidden (the UI shows a fitting
+// veil), and while a clip plays it stays hidden until the live simulation has dressed the new drape
+// onto the moving body. If the simulation's watchdog gives up, it restarts from the settled drape
+// at once (hidden the same way). Developer option showSewing: the sewing is shown, and a re-drape
+// while a clip plays keeps the old cloth on the body until the new one has settled at rest.
 
 import { ClothMesh } from './clothMesh.js';
 import { clothBodyInput } from './bodyInput.js';
@@ -16,7 +15,6 @@ import { LiveClient } from './liveClient.js';
 
 const DEBOUNCE_MS = 350;
 const HOLD_LIVE_MS = 650, HOLD_MAX_MS = 4000; // reveal after the live simulation has dressed the new drape
-const RETRY_MS = 1500, MAX_RETRIES = 3, RETRY_WINDOW_MS = 60000; // live-simulation recovery after a watchdog stop
 
 export class Stitched {
   /**
@@ -26,11 +24,10 @@ export class Stitched {
   constructor(garment, jiggle, onChange, posed = () => false) {
     this.garment = garment;
     this.cloth = new ClothMesh(garment, jiggle);
+    garment.setStitched(true); // the sewn + simulated cloth is the only garment shown
     this.onChange = onChange;
     this.posed = posed;
-    this.mode = 'shell';
-    this.motion = 'live';   // 'live' | 'off'
-    this.fallback = '';     // why the live simulation was given up ('' = fine)
+    this.restarts = 0;      // live-simulation restarts after a watchdog stop
     this.hd = false;
     this.showSewing = false; // false: the drape runs hidden and only the settled result is shown
     this.worker = null;
@@ -52,22 +49,6 @@ export class Stitched {
     this.liveStats = null;
   }
 
-  setMode(mode) {
-    this.mode = mode === 'stitched' ? 'stitched' : 'shell';
-    this.garment.setStitched(this.mode === 'stitched');
-    this._vis();
-    this._syncLive();
-    this.onChange();
-  }
-
-  /** WP21: 'live' (simulated) or 'off' (follows the body by skinning). */
-  setMotion(m) {
-    this.motion = m === 'off' ? 'off' : 'live';
-    this.fallback = ''; this.retries = []; clearTimeout(this.retryTimer);
-    this._syncLive();
-    this.onChange();
-  }
-
   setHighDetail(on) { this.hd = Boolean(on); this.onChange(); }
 
   /** Developer option: watch the sewing and draping frames instead of only the settled result. */
@@ -82,7 +63,7 @@ export class Stitched {
     let show;
     if (this.showSewing) show = this.job ? this.job.keep || this.job.live : Boolean(this.settled);
     else show = Boolean(this.settled) && !this.job && !this.timer && !this.holding;
-    this.cloth.visible = this.mode === 'stitched' && this.garment.on && show;
+    this.cloth.visible = this.garment.on && show;
   }
 
   /**
@@ -92,48 +73,40 @@ export class Stitched {
   get holding() {
     if (!this.holdFrom) return false;
     const now = performance.now();
-    const wantLive = this.motion === 'live' && !this.fallback;
     const dressed = this.live.ready && now - (this.liveReadyAt ?? Infinity) > HOLD_LIVE_MS;
-    if (!wantLive || dressed || now - this.holdFrom > HOLD_MAX_MS) { this.holdFrom = 0; return false; }
+    if (dressed || now - this.holdFrom > HOLD_MAX_MS) { this.holdFrom = 0; return false; }
     return true;
   }
 
   /** True while any change is being draped and the shirt is hidden (the UI shows the fitting veil). */
   get pending() {
-    if (this.mode !== 'stitched' || !this.garment.on || this.showSewing) return false;
+    if (!this.garment.on || this.showSewing) return false;
     return Boolean(this.job || this.timer || this.holding);
   }
 
-  /** Start / stop the live simulation to match mode, motion and the shown drape. */
+  /** Start / stop the live simulation to match the garment and the shown drape. */
   _syncLive() {
-    const want = this.mode === 'stitched' && this.garment.on && this.motion === 'live' && !this.fallback && this.settled && !this.job;
+    const want = this.garment.on && this.settled && !this.job;
     if (want && !(this.live.active && this.live.job === this.settled.id)) {
       this.live.start(this.worker, this.settled.id, this.cloth, this.cloth.body, this.settled.k, this.garment.lastBody.heads, this.cloth.skin);
-    } else if (!want && this.live.active) this._follow();
+    } else if (!want && this.live.active) this._pause();
   }
 
   /**
-   * The watchdog gave up (or the worker failed): follow the body, then restart automatically from the
-   * settled drape after RETRY_MS; after MAX_RETRIES within RETRY_WINDOW_MS it stays off (note shown)
-   * until the user picks Live again or the garment is re-draped.
+   * The watchdog gave up (or the worker failed): restart the simulation from the settled drape at
+   * once; the shirt is hidden (veil) until it has been dressed onto the body again.
    */
   _fail(why) {
-    console.warn(`live cloth stopped: ${why}`);
-    const now = performance.now();
-    this.retries = (this.retries ?? []).filter((t) => now - t < RETRY_WINDOW_MS);
-    this.retries.push(now);
-    this.fallback = why;
-    this._follow();
-    clearTimeout(this.retryTimer);
-    if (this.retries.length <= MAX_RETRIES) {
-      this.recovering = true;
-      this.retryTimer = setTimeout(() => { this.recovering = false; if (this.fallback === why) { this.fallback = ''; this._syncLive(); this.onChange(); } }, RETRY_MS);
-    }
+    console.warn(`live cloth stopped: ${why}; restarting`);
+    this.restarts++;
+    this._pause();
+    if (this.posed() && !this.showSewing) { this.holdFrom = performance.now(); this.liveReadyAt = null; }
+    this._syncLive();
     this.onChange();
   }
 
-  /** Back to the settled drape following the body (no simulation). */
-  _follow() {
+  /** Stop simulating; the cloth goes back to the settled rest drape (the next start dresses it again). */
+  _pause() {
     this.live.stop();
     if (this.settled && !this.job) {
       this.cloth.setPositions(this.settled.x, this.settled.k);
@@ -145,14 +118,14 @@ export class Stitched {
   update() {
     const g = this.garment, p = g.cur;
     this._vis();
-    if (this.mode !== 'stitched' || !g.on || !p?.fit || !g.lastBody) { if (this.live.active) this._follow(); return; }
+    if (!g.on || !p?.fit || !g.lastBody) { if (this.live.active) this._pause(); return; }
     if (p.fit !== this.lastFit) { this.lastFit = p.fit; this.bodyKey++; }
     const key = `${this.bodyKey}|${g.data.id}|${g.size}|${this.hd ? 1 : 2}`;
     if (key === this.key) return;
     this.key = key;
     clearTimeout(this.timer);
     const first = !this.settled && !this.job;
-    this.live.stop(); // pause the simulation: the cloth follows the body until the new drape is done
+    this.live.stop(); // the cloth is hidden until the new drape is done (showSewing: it follows the body)
     if (this.settled && !this.job) this.cloth.setPositions(this.settled.x, this.settled.k);
     this.holdFrom = 0;
     if (!this.showSewing) this.garment.setCoverOverride(null); // the old cloth is hidden: no holes in the skin
@@ -225,7 +198,6 @@ export class Stitched {
       this.garment.setCoverOverride(m.cover);
       this.stats = { ...m.stats, wallMs: Math.round(performance.now() - job.t0) };
       this.settled = { id: job.id, k: job.k, x: m.x, cover: m.cover };
-      if (this.fallback && !this.recovering) this.fallback = ''; // a fresh drape: try live again
       this.job = null;
       this.liveReadyAt = null;
       this.holdFrom = this.posed() && !this.showSewing ? performance.now() : 0;

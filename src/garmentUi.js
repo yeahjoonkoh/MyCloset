@@ -1,8 +1,8 @@
 // Fit tab (step 3) and the garment part of the Advanced tab. Fit tab: the worn cart item, size picker
 // with the recommended size (the user's pick is never changed by the recommendation), a visual fit
 // summary (a t-shirt diagram coloured per region + one line per region in plain words), the fit
-// heat-map switch and the sewing pattern. Advanced (developer mode): Shell / Stitched, cloth motion,
-// "show the sewing", drape status and the per-region ease / fabric strain numbers.
+// heat-map switch and the sewing pattern. Advanced (developer mode): "show the sewing", drape status, live
+// simulation numbers and the per-region ease / fabric strain numbers.
 
 import { FIT_RAMP } from './garment.js';
 import { VERDICTS, LENGTH_VERDICTS, formatSigned } from './garmentFit.js';
@@ -73,8 +73,7 @@ function diagram() {
 /**
  * @param {{ fit: HTMLElement, advanced: HTMLElement }} slots
  * @param {object} garment  garment JSON (the worn item's)
- * @param {object} h  { onOn(on), onSize(id), onMap(on), onPattern?(), onMode?(m), onSkip?(), onMotion?(m),
- *   onShowSewing?(on), onKeep(size), onBack() }
+ * @param {object} h  { onOn(on), onSize(id), onMap(on), onPattern?(), onSkip?(), onShowSewing?(on), onKeep(size), onBack() }
  */
 export function createClothing(slots, garment, h) {
   // ---- Fit tab
@@ -128,8 +127,6 @@ export function createClothing(slots, garment, h) {
   );
 
   // ---- Advanced tab: garment
-  const modeSeg = segmented([['shell', 'Shell', 'Shirt shaped from the body surface (fast, no folds)'], ['stitched', 'Stitched', 'The sewing pattern sewn and draped by cloth simulation']], (m) => h.onMode?.(m), { label: 'Garment mode' });
-  const motionSeg = segmented([['live', 'Live', 'Simulate the sewn cloth while the body moves'], ['off', 'Follow body', 'The draped cloth follows the body by skinning (no simulation)']], (m) => h.onMotion?.(m), { label: 'Cloth motion' });
   const sewSw = toggle('Show sewing & draping', 'Watch the simulation frames instead of only the settled result', (on) => h.onShowSewing?.(on));
   const skip = el('button', { type: 'button', className: 'btn secondary sm', textContent: 'Skip', title: 'Jump to the settled result' });
   skip.addEventListener('click', () => h.onSkip?.());
@@ -145,19 +142,16 @@ export function createClothing(slots, garment, h) {
     table.append(el('span', { className: 'g-name', textContent: label }), ease, strain);
     dev[id] = { ease, strain };
   }
-  const motionRow = el('div', { className: 'kv' }, [el('span', { textContent: 'Cloth motion' }), motionSeg.node]);
   slots.advanced.replaceChildren(el('div', { className: 'card' }, [
     el('div', { className: 'card-title', textContent: 'Garment simulation' }),
-    el('div', { className: 'kv', hidden: !h.onMode }, [el('span', { textContent: 'Garment' }), modeSeg.node]),
-    motionRow, sewSw.node, status, note,
+    sewSw.node, status, note,
     el('div', { className: 'card-title sub', textContent: 'Ease (cm) · max fabric stretch' }), table, recFull,
   ]));
 
   let current = { size: null, cartSize: null };
   let item = null;
-  let stitchedOn = false;
   const setTicks = (stitched) => ticks.replaceChildren(...(stitched ? STRAIN_TICKS : VERDICTS).map((v) => el('span', { textContent: v })));
-  setTicks(false);
+  setTicks(true);
 
   const api = {
     /** Rebuild the size buttons for a garment JSON (cart items can have their own charts). */
@@ -186,22 +180,15 @@ export function createClothing(slots, garment, h) {
     },
     /** Advanced: stitched-mode state (see Stitched). */
     setStitched(st) {
-      modeSeg.set(st.mode);
-      stitchedOn = st.mode === 'stitched';
-      status.hidden = !stitchedOn || !st.status.text;
+      status.hidden = !st.status.text;
       statusText.textContent = st.status.text;
       status.classList.toggle('error', st.status.phase === 'error');
       skip.hidden = !(st.busy && st.status.phase !== 'waiting');
-      motionRow.hidden = !stitchedOn || !h.onMotion;
-      motionSeg.set(st.motion ?? 'off');
       sewSw.set(st.showSewing);
-      const live = st.motion === 'live' && !st.fallback;
-      note.textContent = st.fallback ? `Cloth motion paused (${st.fallback}): the cloth follows the body${st.recovering ? ' and restarts in a moment' : '; pick Live to retry'}.`
-        : live ? (st.liveText || 'Live simulation starts when the drape has settled.') : 'The draped cloth follows the body by skinning (not simulated).';
-      note.hidden = !stitchedOn;
-      setTicks(stitchedOn);
+      note.textContent = `${st.liveText || 'Live simulation starts when the drape has settled.'}${st.restarts ? ` · ${st.restarts} watchdog restart${st.restarts > 1 ? 's' : ''}` : ''}`;
+      setTicks(true);
       for (const [id] of ROWS) {
-        const v = stitchedOn ? st.strain?.[id] : null;
+        const v = st.strain?.[id];
         dev[id].strain.textContent = v ? `${v.max.toFixed(1)} %` : '–';
       }
     },

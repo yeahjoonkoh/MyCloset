@@ -95,10 +95,8 @@ function drapeProgress(st) {
 /** WP20: refresh the stitched-mode part of the Clothing block. */
 function syncStitched() {
   if (!stitched || !clothing) return;
-  clothing.setStitched({ mode: stitched.mode, hd: stitched.hd, status: stitched.status, busy: stitched.busy,
-    clipPlaying: Boolean(animator?.playing && animator.selected), strain: stitched.regionStrain(),
-    motion: stitched.motion, fallback: stitched.fallback, recovering: stitched.recovering, liveText: stitched.liveText,
-    showSewing: stitched.showSewing });
+  clothing.setStitched({ status: stitched.status, busy: stitched.busy, strain: stitched.regionStrain(),
+    liveText: stitched.liveText, restarts: stitched.restarts, showSewing: stitched.showSewing });
   syncVeil();
 }
 
@@ -443,9 +441,7 @@ async function main() {
       onSize: (id) => { garment.setSize(id); patternView?.setSize(id); sync(); },
       onMap: (on) => { garment.setMap(on); sync(); },
       onPattern: () => patternView?.toggle(),
-      onMode: (mode) => stitched?.setMode(mode),
       onSkip: () => stitched?.skip(),
-      onMotion: (m) => stitched?.setMotion(m),
       onShowSewing: (on) => stitched?.setShowSewing(on),
       onKeep: (size) => { flow.cartSizes[flow.worn.id] = size; clothing.setCartSize(size); syncCart(); sync(); },
       onBack: () => goTab('cart'),
@@ -453,10 +449,7 @@ async function main() {
     cartUi = createCart(panel.cartSlot, cart, { onTry: (it) => tryOn(it) });
     panel.setCartCount(cart.items.length);
     syncCart();
-    if (garment.data.pattern) {
-      stitched = new Stitched(garment, jiggle, syncStitched, () => Boolean(animator && animator.clipWeight > 0));
-      stitched.setMode('stitched'); // WP20: the sewn + draped shirt is the default garment (Shell stays in Advanced)
-    }
+    stitched = new Stitched(garment, jiggle, syncStitched, () => Boolean(animator && animator.clipWeight > 0));
     syncStitched();
   } catch (err) {
     garment = null;
@@ -530,13 +523,11 @@ function stitchedQa(live) {
   const kick = () => { refreshGarment(); stitched.update(); };
   return {
     stitched,
-    setMode(mode) { stitched.setMode(mode); kick(); return stitched.status; },
     setHighDetail(on) { stitched.setHighDetail(on); kick(); return stitched.status; },
     skip() { stitched.skip(); },
     async settle() { kick(); const s = await stitched.whenSettled(); renderer.render(scene, camera); return s; },
     get stats() { return stitched.stats; },
     get status() { return stitched.status; },
-    setMotion(m) { stitched.setMotion(m); kick(); return stitched.motion; },
     live,
   };
 }
