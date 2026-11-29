@@ -43,7 +43,10 @@ export function clipType(name) {
   if (!name) return null;
   return CLIPS.find((c) => c.id === name || (c.perSex && (name === `${c.id}_female` || name === `${c.id}_male`)))?.id ?? name;
 }
-const FADE = 0.3;            // s cross-fade
+const FADE = 0.5;            // s cross-fade (0.3 made big pose changes read as snaps: the arm whipped through the sleeve)
+const FADE_FAR = 0.8;        // s to / from the arm raise (the arms travel ~120 degrees)
+const ARM_BLEND = 0.5;       // s over which a new arm-hang fit replaces the old one (was instant)
+const fadeFor = (a, b) => ([a, b].some((n) => /armRaise/.test(n ?? '')) ? FADE_FAR : FADE);
 const ARM_RAISE_HOLD = 0.8;  // s rest pause appended to armRaise before it repeats
 const Z = new THREE.Vector3(0, 0, 1);
 const _q = new THREE.Quaternion();
@@ -107,6 +110,8 @@ export class Animator {
   /** Current body: Hips rest head (model metres, scale 1) and clearance angles (radians). */
   setBody(hipsHead, angles) {
     this.bodyHipsRest.fromArray(hipsHead);
+    // a new arm-hang fit (shirt on / off, re-drape) is blended in, not snapped, while a clip plays
+    if (this.angles && angles !== this.angles && this.clipWeight > 0) this.armBlend = { from: this.angles, t: 0 };
     this.angles = angles;
     this.update(0);
   }
@@ -155,12 +160,12 @@ export class Animator {
   }
 
   /** Select a clip type ('walk') or full name (or null = rest A-pose), 0.3 s cross-fade (instant while paused). */
-  select(id, { fade = FADE } = {}) {
+  select(id, { fade } = {}) {
     const name = clipName(id, this.sex);
     if (name !== null && !this.clips[name]) throw new Error(`unknown clip "${id}"`);
     this.selected = id;
     if (name === this.current) return;
-    this._switch(name, fade);
+    this._switch(name, fade ?? fadeFor(this.current, name));
   }
 
   setPlaying(on) { this.playing = Boolean(on); }
@@ -184,6 +189,12 @@ export class Animator {
   /** Advance the mixer by dt seconds (0 when paused), then pose the body. */
   update(dt) {
     this.mixer.update(this.playing ? dt : 0);
+    let blend = null;
+    if (this.armBlend) {
+      this.armBlend.t += dt;
+      const s = Math.min(1, this.armBlend.t / ARM_BLEND);
+      if (s >= 1) this.armBlend = null; else blend = { from: this.armBlend.from, s: s * s * (3 - 2 * s) };
+    }
     let weight = 0;
     let arm = 0;
     let top = 0;
@@ -193,7 +204,8 @@ export class Animator {
       if (!a?.isRunning()) continue;
       const w = a.getEffectiveWeight();
       weight += w;
-      arm += w * this.armAngle(clip.name, a.time);
+      const now = this.armAngle(clip.name, a.time);
+      arm += w * (blend ? now + (1 - blend.s) * (this.armAngle(clip.name, a.time, blend.from) - now) : now);
       if (w > top) { top = w; this.groundSource = this.clipInfo[clip.name]?.rest ?? null; }
     }
     this.clipWeight = Math.min(1, weight);
@@ -247,8 +259,8 @@ export class Animator {
    * of numbers, or a per-clip map of { duration, rad: [...] } phase samples (k / n * duration),
    * interpolated periodically (Catmull-Rom, never below 0).
    */
-  armAngle(id, t = 0) {
-    const a = typeof this.angles.arm === 'number' ? this.angles.arm : this.angles.arm?.[id];
+  armAngle(id, t = 0, angles = this.angles) {
+    const a = typeof angles.arm === 'number' ? angles.arm : angles.arm?.[id];
     if (typeof a === 'number' || !a) return a ?? 0;
     const n = a.rad.length;
     const x = ((((t / a.duration) % 1) + 1) % 1) * n;

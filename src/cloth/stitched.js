@@ -156,6 +156,10 @@ export class Stitched {
 
   _start() {
     this.timer = null;
+    // the drape is sewn at rest: while the body is still easing back to the rest pose (the page stops
+    // the clip for a drape), wait for it instead of keeping the old cloth on a moving body
+    if (this.posed() && !this.showSewing && (this.waitStill = (this.waitStill ?? 0) + 1) < 40) { this.timer = setTimeout(() => this._start(), 50); return; }
+    this.waitStill = 0;
     const g = this.garment, p = g.cur, body = g.lastBody;
     if (!p?.fit || !body) return;
     this._ensureWorker();

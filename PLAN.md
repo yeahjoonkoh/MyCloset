@@ -1203,3 +1203,15 @@ never the simulation in progress.**
   tab). `Stitched.update()` now restarts the live simulation for the same drape (hidden until
   dressed while a clip plays). Checked in the page: still and walk, Wear off / on and Body tab and
   back -> "Cloth simulated live" again, 0 restarts, console clean.
+- 2026-11-29 (user: "why does the arm glitch out during animation? maybe no transition between
+  the animations so the arm snaps through"). Measured in the page (left upper-arm rotation per
+  displayed frame through try-on, clip switches, Wear off / on, a size change). Causes: (1) the
+  arm-hang fit (clearance.js ArmFit, re-run whenever the shirt / body changes) replaced the
+  outward arm angle at once, mid-clip (e.g. 6.7° inwards in one frame at Wear off during walk);
+  (2) cross-fades were 0.3 s, so arm raise <-> walk swung the arm ~120° in 0.3 s through the
+  sleeve; (3) the drape's switch to the rest pose had no fade (45-47° in one frame, before the
+  veil was opaque). Fixes: a new arm fit is blended in over 0.5 s (`Animator.setBody` armBlend);
+  cross-fades 0.5 s, 0.8 s to / from the arm raise; the drape eases to the rest pose in 0.35 s and
+  `Stitched._start` waits until the body is at rest (max 2 s). After: no single-frame snaps (the
+  largest per-frame rotations are the dance / walk swings themselves), 0 live restarts; all 8
+  test suites pass.

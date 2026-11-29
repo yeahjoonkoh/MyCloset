@@ -117,7 +117,7 @@ function syncVeil() {
 }
 
 /**
- * While a drape is prepared the avatar stands still (rest pose, no fade): the drape is sewn at rest,
+ * While a drape is prepared the avatar stands still (rest pose, eased in 0.35 s): the drape is sewn at rest,
  * and a moving body under it made the reveal glitch. The clip that was playing (or one picked
  * meanwhile) resumes when the shirt is shown.
  */
@@ -126,11 +126,7 @@ function holdStill(draping) {
   if (draping && !flow.draping) {
     flow.draping = true;
     flow.resumeClip = animator.selected;
-    if (animator.selected) {
-      jiggle.skip();
-      animator.select(null, { fade: 0 });
-      stitched?.live.teleport();
-    }
+    if (animator.selected) animator.select(null, { fade: 0.35 }); // eases to the rest pose while the veil fades in; the drape waits for it
     showAnim();
   } else if (!draping && flow.draping) {
     flow.draping = false;
