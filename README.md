@@ -40,6 +40,15 @@ for t in solver skeleton spring garment pattern cloth; do node test/$t.test.mjs;
 Not in the repository: `data/mixamo/*.fbx` (animation sources downloaded from Mixamo by the user;
 see `data/mixamo/README.md`) and `docs/review/` (review renders).
 
+## License
+
+The source code in this repository is released under the MIT License (see `LICENSE`).
+
+The MIT License covers the code only. Third-party material keeps its own terms: the MakeHuman /
+MPFB2 body mesh and targets are CC0, the ANSUR II data is public domain, and the animation clips in
+`public/mannequin/animations_mixamo.glb` are baked from Adobe Mixamo animations and remain subject
+to Adobe's Mixamo terms.
+
 ## Credits
 
 See `CREDITS.md`: MakeHuman / MPFB2 base mesh and targets (CC0), ANSUR II anthropometric data
