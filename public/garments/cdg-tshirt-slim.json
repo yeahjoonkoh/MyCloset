@@ -1,0 +1,263 @@
+{
+  "version": 1,
+  "id": "cdg-tshirt-slim",
+  "type": "tshirt",
+  "name": "CDG T-shirt",
+  "fitType": "slim",
+  "gender": "unisex",
+  "note": "CDG T-shirt, slim fit. From the brand's size chart (cm): chest circumference (가슴둘레; the table header says 가슴단면 but the values 83.5-116.5 are full circumferences, the diagram marks 가슴둘레), shoulder width seam to seam (어깨너비), sleeve length from the shoulder seam (소매길이), total length from HPS (총기장); grading chest 5.5, shoulder 2.5, sleeve 0.5-1, length 3 per size. Not in the chart and derived from the regular tee's proportions, slimmer: waist = chest - 4, hem = chest - 2, bicep = 0.38 x chest, sleeve opening = 0.34 x chest, neck width 16-19, front neck drop 7.5-10.5. The chart notes 1-3 cm measuring tolerance.",
+  "color": "#232326",
+  "insideColor": "#1b1b1d",
+  "fabric": {
+    "name": "cotton single jersey",
+    "stretch": 0.05,
+    "note": "a girth may be stretched by up to 5 % of the garment measurement before it reads as too tight"
+  },
+  "levels": {
+    "chestBelowHps": {
+      "XXS": 18,
+      "XS": 19,
+      "S": 20,
+      "M": 21,
+      "L": 22,
+      "XL": 23,
+      "2XL": 24
+    },
+    "waistBelowHps": {
+      "XXS": 35.5,
+      "XS": 37,
+      "S": 39,
+      "M": 41,
+      "L": 42.5,
+      "XL": 44.5,
+      "2XL": 46
+    }
+  },
+  "defaults": {
+    "neckDropBack": 2.0
+  },
+  "sizes": [
+    {
+      "id": "XXS",
+      "chest": 83.5,
+      "waist": 79.5,
+      "hem": 81.5,
+      "length": 59,
+      "shoulder": 38.5,
+      "sleeve": 17.5,
+      "sleeveOpening": 28.5,
+      "bicep": 31.5,
+      "neckWidth": 16.0,
+      "neckDropFront": 7.5
+    },
+    {
+      "id": "XS",
+      "chest": 89,
+      "waist": 85,
+      "hem": 87,
+      "length": 62,
+      "shoulder": 41,
+      "sleeve": 18.5,
+      "sleeveOpening": 30.5,
+      "bicep": 34.0,
+      "neckWidth": 16.5,
+      "neckDropFront": 8.0
+    },
+    {
+      "id": "S",
+      "chest": 94.5,
+      "waist": 90.5,
+      "hem": 92.5,
+      "length": 65,
+      "shoulder": 43.5,
+      "sleeve": 19.5,
+      "sleeveOpening": 32.0,
+      "bicep": 36.0,
+      "neckWidth": 17.0,
+      "neckDropFront": 8.5
+    },
+    {
+      "id": "M",
+      "chest": 100,
+      "waist": 96,
+      "hem": 98,
+      "length": 68,
+      "shoulder": 46,
+      "sleeve": 20,
+      "sleeveOpening": 34.0,
+      "bicep": 38.0,
+      "neckWidth": 17.5,
+      "neckDropFront": 9.0
+    },
+    {
+      "id": "L",
+      "chest": 105.5,
+      "waist": 101.5,
+      "hem": 103.5,
+      "length": 71,
+      "shoulder": 48.5,
+      "sleeve": 20.5,
+      "sleeveOpening": 36.0,
+      "bicep": 40.0,
+      "neckWidth": 18.0,
+      "neckDropFront": 9.5
+    },
+    {
+      "id": "XL",
+      "chest": 111,
+      "waist": 107,
+      "hem": 109,
+      "length": 74,
+      "shoulder": 51,
+      "sleeve": 21.5,
+      "sleeveOpening": 37.5,
+      "bicep": 42.0,
+      "neckWidth": 18.5,
+      "neckDropFront": 10.0
+    },
+    {
+      "id": "2XL",
+      "chest": 116.5,
+      "waist": 112.5,
+      "hem": 114.5,
+      "length": 77,
+      "shoulder": 53.5,
+      "sleeve": 22.5,
+      "sleeveOpening": 39.5,
+      "bicep": 44.5,
+      "neckWidth": 19.0,
+      "neckDropFront": 10.5
+    }
+  ],
+  "defaultSize": "M",
+  "fit": {
+    "note": "Ease = garment - body (cm). Each class starts at its threshold; below 'snug' = too tight (for girths 'snug' defaults to -stretch x garment). Length ease = garment length - the length that would put the hem at idealHemAboveCrotchCm.",
+    "idealHemAboveCrotchCm": 6,
+    "regions": {
+      "chest": {
+        "label": "Chest",
+        "regular": 4,
+        "loose": 16,
+        "oversized": 26
+      },
+      "waist": {
+        "label": "Waist",
+        "regular": 4,
+        "loose": 22,
+        "oversized": 34
+      },
+      "hem": {
+        "label": "Hem",
+        "regular": 2,
+        "loose": 16,
+        "oversized": 28
+      },
+      "shoulders": {
+        "label": "Shoulders",
+        "snug": -4,
+        "regular": -1.5,
+        "loose": 2.5,
+        "oversized": 7
+      },
+      "sleeves": {
+        "label": "Sleeves",
+        "regular": 3,
+        "loose": 12,
+        "oversized": 18
+      },
+      "length": {
+        "label": "Length",
+        "snug": -10,
+        "regular": -5,
+        "loose": 6,
+        "oversized": 12
+      }
+    },
+    "recommend": {
+      "rule": "smallest size whose chest ease >= 4 cm, waist ease >= 0 cm, hem ease >= -4 cm (a hem may cling to the hips within the fabric stretch, ~5 % of 100 cm), sleeve-opening ease >= 0 cm, shoulder ease >= -2 cm and length ease >= -8 cm; if no size qualifies, the largest size",
+      "minEase": {
+        "chest": 4,
+        "waist": 0,
+        "hem": -4,
+        "sleeves": 0,
+        "shoulders": -2,
+        "length": -8
+      }
+    }
+  },
+  "pattern": {
+    "note": "WP19 drafting parameters (cm unless noted). A value is either one number for all sizes or a per-size map. armholeDepth: HPS to underarm, vertical on the flat pattern (the pattern's chest line is chestBelowArmhole lower; WP17's levels.chestBelowHps is the body measuring line of the 3D shell, not the pattern armhole). shoulderSlopeDeg: shoulder seam below horizontal, same on front and back (equal seam lengths). capEase: sleeve-cap seam length minus armhole seam length (front + back), shared in proportion to the two armhole halves. Curve shape factors are fractions (see docs/NOTES.md WP19). Allowances are added outside the sewn line and never change the sewn shape.",
+    "armholeDepth": {
+      "XXS": 21.5,
+      "XS": 22,
+      "S": 23,
+      "M": 24,
+      "L": 25,
+      "XL": 26,
+      "2XL": 26.5
+    },
+    "chestBelowArmhole": 2.5,
+    "shoulderSlopeDeg": 16,
+    "capEase": {
+      "XXS": 0.7,
+      "XS": 0.8,
+      "S": 0.9,
+      "M": 1.0,
+      "L": 1.1,
+      "XL": 1.2,
+      "2XL": 1.3
+    },
+    "neckline": {
+      "front": {
+        "atShoulder": 0.42,
+        "atCentre": 0.62
+      },
+      "back": {
+        "atShoulder": 0.3,
+        "atCentre": 0.6
+      }
+    },
+    "armhole": {
+      "front": {
+        "atShoulder": 0.42,
+        "atUnderarm": 0.26
+      },
+      "back": {
+        "atShoulder": 0.45,
+        "atUnderarm": 0.18
+      }
+    },
+    "cap": {
+      "front": {
+        "atUnderarm": 0.42,
+        "atTop": 0.5
+      },
+      "back": {
+        "atUnderarm": 0.34,
+        "atTop": 0.55
+      }
+    },
+    "armholeNotch": {
+      "front": 0.42,
+      "back": 0.45
+    },
+    "allowance": {
+      "seam": 1.0,
+      "neckline": 0.6,
+      "hem": 2.0,
+      "sleeveHem": 2.0
+    },
+    "mesh": {
+      "target": 1.0,
+      "coarse": 2.0
+    }
+  },
+  "shape": {
+    "note": "Geometry constants (cm unless noted).",
+    "clearance": 0.35,
+    "ribWidth": 1.8,
+    "stitchFromEdge": 2.0,
+    "hemTurnUp": 1.5,
+    "thickness": 0.25
+  }
+}

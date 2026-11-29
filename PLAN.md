@@ -1149,3 +1149,17 @@ never the simulation in progress.**
   from the settled drape at once (hidden behind the veil while re-dressed) instead of following the
   body. Tests ALL PASS, build OK, console clean. Known physics limits unchanged (Round 10 list; a
   too-tight size crumples in the dance).
+- 2026-11-29 (user: CDG T-shirt slim fit from a size chart; delete the made-up cart items; add "SI
+  hooded full zip" like musinsa.com product 2300575 and estimate its cloth weight): **CDG T-shirt**
+  `public/garments/cdg-tshirt-slim.json`, sizes XXS–2XL from the brand chart (chest circumference
+  83.5–116.5 — the table header says 가슴단면 but the values and the diagram's 가슴둘레 are full
+  circumferences — shoulder 38.5–53.5, sleeve 17.5–22.5, length 59–77); not in the chart, derived
+  slimmer than the regular tee: waist chest − 4, hem chest − 2, bicep 0.38 × chest, sleeve opening
+  0.34 × chest, neck width 16–19, front neck drop 7.5–10.5, armhole depth 21.5–26.5, cap ease
+  0.7–1.3, measuring levels per size. Black (white nearly vanished on the light mannequin). All
+  7 sizes draft and drape (XXS 1,572 – 2XL 2,897 particles), 0 live restarts. Cart now holds only
+  this item; price optional (null, not shown). **Hoodie: not started** — musinsa.com does not
+  resolve from the session (network policy), search did not identify the product; a full-zip
+  hoodie is a new garment type (split zip fronts, hood, long sleeves + rib cuffs, waistband,
+  pockets; pipeline is t-shirt specific: PIECE_IDS, placement, fixed 160 g/m² density in
+  solver.js). Asked the user for the product details and to confirm the work package.

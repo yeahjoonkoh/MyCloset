@@ -24,7 +24,7 @@ export function createCart(slot, cart, h) {
       el('div', { className: 'ci-text' }, [
         el('div', { className: 'ci-name', textContent: it.name }),
         el('div', { className: 'ci-sub', textContent: `${it.colorName} · ${fitLabel(it.fitType)}` }),
-        el('div', { className: 'ci-meta' }, [size, el('span', { className: 'ci-price', textContent: money.format(it.price) })]),
+        el('div', { className: 'ci-meta' }, [size, typeof it.price === 'number' ? el('span', { className: 'ci-price', textContent: money.format(it.price) }) : null]),
       ]),
       btn,
     ]);
@@ -38,12 +38,12 @@ export function createCart(slot, cart, h) {
       el('p', { className: 'muted small', textContent: 'Try each piece on your avatar before you buy. Only the finished drape is shown.' }),
       list,
     ]),
-    el('div', { className: 'tp-foot cart-foot' }, [el('span', { className: 'muted small', textContent: `${cart.items.length} items` }), total]),
+    el('div', { className: 'tp-foot cart-foot' }, [el('span', { className: 'muted small', textContent: `${cart.items.length} item${cart.items.length === 1 ? '' : 's'}` }), total]),
   );
   const api = {
     /** sizes: item id -> size in the cart; worn: item id or null */
     set({ sizes, worn }) {
-      let sum = 0;
+      let sum = 0, priced = 0;
       for (const it of cart.items) {
         sizeEls.get(it.id).textContent = `Size ${sizes[it.id]}`;
         const { card, btn } = cards.get(it.id);
@@ -53,9 +53,9 @@ export function createCart(slot, cart, h) {
         btn.classList.toggle('primary', !on);
         btn.classList.toggle('secondary', on);
         btn.ariaLabel = on ? `${it.name} (${it.colorName}): wearing, show the fit` : `Try on ${it.name} (${it.colorName})`;
-        sum += it.price;
+        if (typeof it.price === 'number') { sum += it.price; priced++; }
       }
-      total.replaceChildren(el('span', { className: 'muted small', textContent: 'Subtotal ' }), el('b', { textContent: money.format(sum) }));
+      total.replaceChildren(...(priced ? [el('span', { className: 'muted small', textContent: 'Subtotal ' }), el('b', { textContent: money.format(sum) })] : []));
     },
   };
   return api;
