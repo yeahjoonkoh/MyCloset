@@ -169,7 +169,14 @@ export function fabricOptions(data) {
   const f = data?.fabric ?? {}, o = {};
   if (f.gsm) o.density = f.gsm / 1e4;
   if (f.bendStiffness) { o.bend = CLOTH.bend / f.bendStiffness; o.seamBend = CLOTH.seamBend / f.bendStiffness; }
+  if (f.bendingRigidity) { // gf*cm^2/cm (KES-FB2) -> dyn*cm: physical isometric bending
+    o.bendRigidity = f.bendingRigidity * 980.665;
+    o.bandRigidity = f.rib?.bendingRigidity ? f.rib.bendingRigidity / f.bendingRigidity : 1;
+  }
   if (f.thickness) o.thickness = f.thickness;
+  if (f.rib?.stretchCompliance) o.ribStretch = f.rib.stretchCompliance;
+  if (f.selfFriction) o.selfFriction = f.selfFriction;
+  if (data?.trim?.zip && f.zip?.halfWidth) { o.zipHalfWidth = f.zip.halfWidth; o.zipRigidity = f.zip.bendingRigidityFactor ?? 10; }
   if (f.rib?.width) { o.ribWidth = f.rib.width.opening ?? CLOTH.ribWidth; o.hemWidth = Math.max(f.rib.width.cuff ?? 0, f.rib.width.hem ?? 0) || CLOTH.hemWidth; }
   return o;
 }

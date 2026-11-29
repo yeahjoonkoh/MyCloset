@@ -161,8 +161,8 @@ export class LiveClient {
   /** QA: one deterministic frame (the caller has posed the body). Resolves with the stats. */
   async step(dt = 1 / 60, { teleport = false, tick = false } = {}) {
     if (!this.active) return null;
+    this.qa = true; // take the poses over first: the frame loop stops sending, so the one in flight can clear
     while (!this.ready || this.inflight) { await new Promise((r) => setTimeout(r, 5)); if (!this.active) return null; }
-    this.qa = true;
     if (!tick) this.T += dt; // with tick, the app's frame already advanced T (frame(dt) only counts time in QA mode)
     if (teleport) this.tele = true;
     const done = new Promise((r) => { this.waiter = r; });

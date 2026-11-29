@@ -33,6 +33,9 @@ Tests:
 for t in solver skeleton spring garment pattern cloth live hoodie; do node test/$t.test.mjs; done
 ```
 
+WebAssembly solver kernels (optional; the JavaScript solver runs without them): `wasm/build.sh`
+rebuilds `wasm/cloth.wasm` from `wasm/cloth.c` (clang ≥ 16 with the wasm32 target and wasm-ld).
+
 ## Live site
 
 Every push to `main` builds the viewer and publishes it to GitHub Pages
@@ -49,6 +52,7 @@ Every push to `main` builds the viewer and publishes it to GitHub Pages
 | `public/garments/cdg-tshirt-slim.json` | CDG T-shirt, slim fit (XXS–2XL from the brand's size chart) |
 | `public/garments/si-hooded-full-zip.json` | SI Hooded Full Zip: thick fleece jacket, hood, centre-front zip, patch on the left arm (S–XXL from the brand's chart; fabric and weight estimated) |
 | `blender/` | headless Blender 5.3 + MPFB2 build of the bodies (`build_bodies.py`) and clips (`build_animations.py`) |
+| `wasm/` | WebAssembly kernels of the cloth solver (`cloth.c` -> `cloth.wasm`, loaded by the cloth worker) |
 | `tools/fit_estimator.py` | fits the height/weight estimator on ANSUR II (`data/ansur/`) |
 | `test/` | node tests |
 

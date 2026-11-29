@@ -3,6 +3,9 @@
 // Input: flat coordinate arrays; output: CCW triangles as a flat Int32Array of point indices.
 
 const orient = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+// point location tolerance (cm^2): a point exactly on a shared edge (collinear boundary samples of a
+// straight pattern edge) can test as just outside both triangles after rounding
+const EPS = 1e-9;
 
 function inCircle(ax, ay, bx, by, cx, cy, dx, dy) {
   const adx = ax - dx, ady = ay - dy, bdx = bx - dx, bdy = by - dy, cdx = cx - dx, cdy = cy - dy;
@@ -32,7 +35,7 @@ export function delaunay(xs, ys) {
   const contains = (t, px, py) => {
     for (let j = 0; j < 3; j++) {
       const a = V[3 * t + (j + 1) % 3], b = V[3 * t + (j + 2) % 3];
-      if (orient(X[a], Y[a], X[b], Y[b], px, py) < 0) return j; // outside across edge j
+      if (orient(X[a], Y[a], X[b], Y[b], px, py) < -EPS) return j; // outside across edge j (a point on an edge is inside both triangles)
     }
     return -1;
   };
@@ -62,6 +65,21 @@ export function delaunay(xs, ys) {
         if (nb < 0 || mark[nb] === stamp) continue;
         const a = V[3 * nb], b = V[3 * nb + 1], c = V[3 * nb + 2];
         if (inCircle(X[a], Y[a], X[b], Y[b], X[c], Y[c], px, py)) { mark[nb] = stamp; cavity.push(nb); }
+      }
+    }
+    // cavity repair: every new triangle (u, w, p) must have positive area. A point on the line of a
+    // cavity boundary edge (collinear boundary points of straight pattern edges) would make a
+    // degenerate one that breaks the adjacency; the triangle across such an edge joins the cavity.
+    for (let grew = true; grew;) {
+      grew = false;
+      for (let k = 0; k < cavity.length; k++) {
+        const t = cavity[k];
+        for (let j = 0; j < 3; j++) {
+          const nb = N[3 * t + j];
+          if (nb < 0 || mark[nb] === stamp) continue;
+          const u = V[3 * t + (j + 1) % 3], w = V[3 * t + (j + 2) % 3];
+          if (orient(X[u], Y[u], X[w], Y[w], px, py) <= 1e-9) { mark[nb] = stamp; cavity.push(nb); grew = true; }
+        }
       }
     }
     const byStart = new Map(), created = [];

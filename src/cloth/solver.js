@@ -19,7 +19,57 @@ export const CLOTH = {
   friction: 0.45,    // body friction (static = kinetic, position based)
   ribWidth: 2.2, ribBend: 0.12, // neckline rib band: bending compliance x 0.12 within 2.2 cm
   hemWidth: 2.2, hemBend: 0.35, // turned-up hems
+  // physical bending (optional, per fabric): bending rigidity in dyn*cm (= gf*cm^2/cm x 980.665).
+  // When set, the distance-based bending above is replaced by the isometric bending energy
+  // E = B/2 x^T Q x (Bergou et al. 2006, cotangent weights from the flat pattern): mesh independent,
+  // exact for inextensible cloth, so fold size and crease radius follow from B and the weight.
+  bendRigidity: 0, bandRigidity: 1, // bandRigidity: multiplier in the rib / hem bands
+  antiFold: 3e-4,    // compliance of the wing-distance term kept with the isometric bending (anti fold-over)
+  ribStretch: 0,     // stretch compliance (cm / dyn) of the edges inside rib bands (0 = as the body fabric): rib knit is elastic
+  selfFriction: 0,   // cloth-on-cloth friction coefficient (selfcollide.js), per fabric
+  zipHalfWidth: 0, zipRigidity: 1, // centre-front zip (tape + teeth): a strip |x| < half width on the front, bending x zipRigidity
 };
+
+/** Cotangent weights K (4) and the area term 3 / (A0 + A1) of a hinge x0-x1 with wings x2, x3 (2D points). */
+export function hingeWeights(p0, p1, p2, p3) {
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+  const cot = (a, b) => { const cr = Math.abs(a[0] * b[1] - a[1] * b[0]); return (a[0] * b[0] + a[1] * b[1]) / Math.max(cr, 1e-9); };
+  const e0 = sub(p1, p0), e1 = sub(p2, p0), e2 = sub(p3, p0), e3 = sub(p2, p1), e4 = sub(p3, p1), m0 = [-e0[0], -e0[1]];
+  const c01 = cot(e0, e1), c02 = cot(e0, e2), c03 = cot(m0, e3), c04 = cot(m0, e4);
+  const A0 = 0.5 * Math.abs(e0[0] * e1[1] - e0[1] * e1[0]), A1 = 0.5 * Math.abs(e0[0] * e2[1] - e0[1] * e2[0]);
+  return { K: [c03 + c04, c01 + c02, -c01 - c03, -c02 - c04], a: 3 / Math.max(A0 + A1, 1e-9) };
+}
+
+/**
+ * Isometric bending forces (explicit, before the position update): v += dt * w * (-B Q x) for every
+ * hinge (4 indices, 4 weights, 1 coefficient = B * 3 / (A0 + A1)). Seam hinges only once sewn.
+ */
+export function bendForces(c, dt) {
+  const { x, v, w } = c;
+  const hx = wasmOf.get(x);
+  if (hx && c.wasm === hx.W) {
+    const p = (a) => wasmOf.get(a).ptr;
+    if (c.isoC.length) hx.W.bend_forces(hx.ptr, p(v), p(w), p(c.isoI), p(c.isoK), p(c.isoC), c.isoC.length, dt);
+    if (c.welded && c.isoSC.length) hx.W.bend_forces(hx.ptr, p(v), p(w), p(c.isoSI), p(c.isoSK), p(c.isoSC), c.isoSC.length, dt);
+    return;
+  }
+  const run = (I, K, C) => {
+    for (let h = 0, q = 0; h < C.length; h++, q += 4) {
+      const i0 = 3 * I[q], i1 = 3 * I[q + 1], i2 = 3 * I[q + 2], i3 = 3 * I[q + 3];
+      const k0 = K[q], k1 = K[q + 1], k2 = K[q + 2], k3 = K[q + 3];
+      const sx = k0 * x[i0] + k1 * x[i1] + k2 * x[i2] + k3 * x[i3];
+      const sy = k0 * x[i0 + 1] + k1 * x[i1 + 1] + k2 * x[i2 + 1] + k3 * x[i3 + 1];
+      const sz = k0 * x[i0 + 2] + k1 * x[i1 + 2] + k2 * x[i2 + 2] + k3 * x[i3 + 2];
+      const f = -C[h] * dt;
+      let s = f * k0 * w[i0 / 3]; v[i0] += s * sx; v[i0 + 1] += s * sy; v[i0 + 2] += s * sz;
+      s = f * k1 * w[i1 / 3]; v[i1] += s * sx; v[i1 + 1] += s * sy; v[i1 + 2] += s * sz;
+      s = f * k2 * w[i2 / 3]; v[i2] += s * sx; v[i2 + 1] += s * sy; v[i2 + 2] += s * sz;
+      s = f * k3 * w[i3 / 3]; v[i3] += s * sx; v[i3 + 1] += s * sy; v[i3 + 2] += s * sz;
+    }
+  };
+  if (c.isoC.length) run(c.isoI, c.isoK, c.isoC);
+  if (c.welded && c.isoSC.length) run(c.isoSI, c.isoSK, c.isoSC);
+}
 
 const edgeKey = (a, b) => (a < b ? a * 1048576 + b : b * 1048576 + a);
 
@@ -51,9 +101,28 @@ export function buildCloth(G, X, opt = {}) {
   // the rib band (neckline) and the turned-up hems are double layers: stiffer in bending
   const F = edgeFields(G);
   const bandK = (i) => (F[4 * i] < P.ribWidth ? P.ribBend : Math.min(F[4 * i + 1], F[4 * i + 2]) < P.hemWidth ? P.hemBend : 1);
+  const inBand = (i) => F[4 * i] < P.ribWidth || Math.min(F[4 * i + 1], F[4 * i + 2]) < P.hemWidth;
+  const front = m.pieceOrder?.indexOf('front') ?? -1;
+  const inZip = (i) => P.zipHalfWidth > 0 && m.vertexPiece[i] === front && Math.abs(V[2 * i]) < P.zipHalfWidth;
+  const iso = P.bendRigidity > 0, II = [], IK = [], IC = [], SI = [], SK = [], SC = [];
+  const pt = (i) => [V[2 * i], V[2 * i + 1]];
+  const EC = [];
   for (const e of emap.values()) {
     E.push(e.i, e.j); ER.push(rest2(e.i, e.j));
-    if (e.opp.length === 2) { BE.push(e.opp[0], e.opp[1]); BR.push(rest2(e.opp[0], e.opp[1])); BC.push(P.bend * Math.min(bandK(e.opp[0]), bandK(e.opp[1]), bandK(e.i), bandK(e.j))); }
+    // elastic rib: the cuff and waistband bands (the hood opening is a fabric facing: stiff in bending, not elastic)
+    const inRib = (i) => Math.min(F[4 * i + 1], F[4 * i + 2]) < P.hemWidth && !inZip(i);
+    if (P.ribStretch) EC.push(inRib(e.i) && inRib(e.j) ? P.ribStretch : P.stretch);
+    if (e.opp.length !== 2) continue;
+    if (iso) {
+      const { K, a } = hingeWeights(pt(e.i), pt(e.j), pt(e.opp[0]), pt(e.opp[1]));
+      const hinge = [e.i, e.j, e.opp[0], e.opp[1]];
+      const band = hinge.some(inZip) ? P.zipRigidity : hinge.every(inBand) ? P.bandRigidity : 1;
+      II.push(e.i, e.j, e.opp[0], e.opp[1]); IK.push(...K); IC.push(P.bendRigidity * band * a);
+      // + the wing-distance constraint as an anti-fold term: its distance changes with the square of
+      // a small dihedral angle (negligible there), but it resists a hinge folding flat onto itself,
+      // which the quadratic isometric energy makes too cheap (single-triangle spikes in bunched cloth)
+      BE.push(e.opp[0], e.opp[1]); BR.push(rest2(e.opp[0], e.opp[1])); BC.push(P.antiFold);
+    } else { BE.push(e.opp[0], e.opp[1]); BR.push(rest2(e.opp[0], e.opp[1])); BC.push(P.bend * Math.min(bandK(e.opp[0]), bandK(e.opp[1]), bandK(e.i), bandK(e.j))); }
   }
   // bending across seams: opposite vertices of the two boundary triangles of each seam segment, flat rest
   const oppOf = (i, j) => emap.get(edgeKey(i, j))?.opp[0];
@@ -69,6 +138,11 @@ export function buildCloth(G, X, opt = {}) {
         return [(qx * ex + qy * ey) / L, Math.abs(qx * ey - qy * ex) / L, L];
       };
       const [sc, hc, La] = fl(a0, a1, c), [sd, hd, Lb] = fl(b0, b1, d);
+      if (iso) { // the seam unfolded flat: a0 -> a1 along x, c above, d below
+        const { K, a } = hingeWeights([0, 0], [La, 0], [sc, hc], [(sd * La) / Lb, -hd]);
+        SI.push(a0, a1, c, d); SK.push(...K); SC.push(P.bendRigidity * a);
+        continue;
+      }
       SB.push(c, d); SR.push(Math.hypot(sc - (sd * La) / Lb, hc + hd));
     }
   }
@@ -84,15 +158,29 @@ export function buildCloth(G, X, opt = {}) {
   for (let k = 0; k < pairL0.length; k++) { const a = pairArr[2 * k], b = pairArr[2 * k + 1]; pairL0[k] = Math.hypot(x[3 * a] - x[3 * b], x[3 * a + 1] - x[3 * b + 1], x[3 * a + 2] - x[3 * b + 2]); }
   return {
     n, x, p, v, mass, w, P, tris: T, triInv, triArea, rest2D: V,
-    edges: Int32Array.from(E), edgeRest: Float64Array.from(ER),
+    edges: Int32Array.from(E), edgeRest: Float64Array.from(ER), edgeComp: EC.length ? Float64Array.from(EC) : null,
     bends: Int32Array.from(BE), bendRest: Float64Array.from(BR), bendComp: Float64Array.from(BC),
     seamBends: Int32Array.from(SB), seamBendRest: Float64Array.from(SR),
+    isoI: Int32Array.from(II), isoK: Float64Array.from(IK), isoC: Float64Array.from(IC),
+    isoSI: Int32Array.from(SI), isoSK: Float64Array.from(SK), isoSC: Float64Array.from(SC),
     pairs: pairArr, pairL0, rep, welded: false, contact: new Uint8Array(n), cn: new Float64Array(3 * n), pen: new Float64Array(n), pins: null,
   };
 }
 
+// typed arrays living in a WebAssembly instance's memory (wasm.js homeCloth): array -> { W, ptr }
+const wasmOf = new WeakMap();
+export function registerWasm(view, W, ptr) { wasmOf.set(view, { W, ptr }); }
+
 /** Distance constraints (XPBD, lambda = 0 each substep). */
 export function solveDistances(x, w, idx, rest, comp, compArr, dt2) {
+  const hx = wasmOf.get(x);
+  if (hx) { // WebAssembly kernel when every array is in the same instance's memory
+    const hw = wasmOf.get(w), hi = wasmOf.get(idx), hr = wasmOf.get(rest), hc = compArr ? wasmOf.get(compArr) : null;
+    if (hw?.W === hx.W && hi?.W === hx.W && hr?.W === hx.W && (!compArr || hc?.W === hx.W)) {
+      hx.W.solve_distances(hx.ptr, hw.ptr, hi.ptr, hr.ptr, idx.length >> 1, comp, hc ? hc.ptr : 0, dt2);
+      return;
+    }
+  }
   for (let k = 0, q = 0; q < idx.length; k++, q += 2) {
     const a = idx[q], b = idx[q + 1];
     const wa = w[a], wb = w[b], ws = wa + wb;
@@ -144,7 +232,7 @@ export function weld(c) {
     if (c.pins?.[i]) c.w[i] = 0;
   }
   const remap = (arr) => { for (let q = 0; q < arr.length; q++) arr[q] = rep[arr[q]]; };
-  remap(c.edges); remap(c.bends); remap(c.seamBends);
+  remap(c.edges); remap(c.bends); remap(c.seamBends); remap(c.isoI); remap(c.isoSI);
   c.welded = true;
   return gap;
 }
@@ -208,6 +296,7 @@ function friction(c, dt, mu) {
 export function substep(c, sdf, s) {
   const { n, x, p, v, w } = c, dt = s.dt, dt2 = dt * dt;
   const g = s.gravity, damp = Math.max(0, 1 - s.damping * dt);
+  if (c.isoC.length || c.isoSC.length) bendForces(c, dt);
   for (let i = 0; i < n; i++) {
     const ix = 3 * i;
     p[ix] = x[ix]; p[ix + 1] = x[ix + 1]; p[ix + 2] = x[ix + 2];
@@ -216,11 +305,11 @@ export function substep(c, sdf, s) {
     v[ix] *= damp; v[ix + 1] *= damp; v[ix + 2] *= damp;
     x[ix] += v[ix] * dt; x[ix + 1] += v[ix + 1] * dt; x[ix + 2] += v[ix + 2] * dt;
   }
-  solveDistances(x, w, c.edges, c.edgeRest, c.P.stretch, null, dt2);
+  solveDistances(x, w, c.edges, c.edgeRest, c.P.stretch, c.edgeComp, dt2);
   solveDistances(x, w, c.bends, c.bendRest, 0, c.bendComp, dt2);
   if (c.welded) solveDistances(x, w, c.seamBends, c.seamBendRest, c.P.seamBend, null, dt2); // seams bend once sewn
   if (!c.welded && s.seamFrac !== null && s.seamFrac !== undefined) solveSeams(c, s.seamFrac, dt2);
-  if (s.self) s.self(c);
+  c.selfPrev = p; if (s.self) s.self(c);
   if (s.hold) s.hold(c);
   collide(c, sdf, s.posFriction ?? 0);
   for (let i = 0; i < n; i++) {

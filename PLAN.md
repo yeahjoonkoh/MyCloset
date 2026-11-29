@@ -1215,3 +1215,57 @@ never the simulation in progress.**
   `Stitched._start` waits until the body is at rest (max 2 s). After: no single-frame snaps (the
   largest per-frame rotations are the dance / walk swings themselves), 0 live restarts; all 8
   test suites pass.
+- 2026-11-29 (user: "is there a way to simulate the actual thick fabric so the creases match? also
+  find a way to run on WebGPU and WebAssembly"; then "continue until there are no glitches and push
+  to main"). **Thick fabric, physically:** fabrics with `fabric.bendingRigidity` (KES-FB2 B in
+  gf·cm²/cm) use the isometric bending energy E = B/2 xᵀQx (Bergou et al. 2006; cotangent weights
+  of the flat pattern, also across sewn seams, not across hinge seams), integrated explicitly before
+  the position update (stability checked: worst ω²dt² 0.21 at 12 substeps). Fold size follows from
+  B and the weight: bending length (B/w)^(1/3) = 1.7 cm for the 380 g/m² fleece at B = 0.18 vs
+  ~1.1 cm for the jersey. The wing-distance constraint stays as a weak anti-fold term (the
+  quadratic energy makes a full fold-over too cheap: single-triangle spikes in bunched sleeves).
+  Rib bands: their own B (0.36) and **elastic stretch** (edge compliance 2.5e-5 cm/dyn vs 2e-7 for
+  the fleece). Hoodie cuffs corrected to 17–19 cm relaxed (8.5–9.5 cm flat; 20–24 slid over the
+  hand and the extra sleeve flapped). The T-shirts keep the tuned distance bending.
+  **Mesher fix** (`delaunay.js`): a point exactly on a shared edge could test outside both
+  triangles after rounding -> "point outside the triangulation" for some outlines (21 of 121 cuff
+  widths 14–26 cm); point location now has a 1e-9 cm² tolerance and the cavity is repaired so no
+  degenerate triangle is created: 0 failures, all garments / sizes mesh, tests unchanged.
+  **WebAssembly:** `wasm/cloth.c` (distance constraints, isometric bending; clang --target=wasm32
+  -O3 -msimd128, `wasm/build.sh`, 1.3 kB), `src/cloth/wasm.js` re-homes a cloth's solver arrays in a
+  per-cloth WebAssembly instance (JS keeps the same arrays as views; `solveDistances` /
+  `bendForces` dispatch when all their arrays are homed); the worker homes every drape (JS fallback
+  without WebAssembly / in node). Kernels 2.26x faster than JS with results equal to 7e-14 cm; whole
+  live frame 17.1 -> 14.2 ms (tee), 27.2 -> 24.7 ms (hoodie): collision (33 %), part discovery
+  (18 %) and self-collision (16 %) are still JS — porting them is the next 2x. **WebGPU:** works in
+  the headless Chromium here only with SwiftShader (`--enable-unsafe-webgpu --use-webgpu-adapter=
+  swiftshader`, compute shader verified), so a GPU solver can be correctness-tested here but not
+  timed. Design for it (not built yet): positions / velocities in storage buffers (f32), per-particle
+  integrate + bending (gathered per vertex, no atomics), distance constraints by edge colouring
+  (colored Gauss-Seidel), part-SDF collision per particle with the cluster matrices in a uniform
+  buffer, self-collision by a GPU counting-sort hash, positions read back one frame late (the display
+  already trails the simulation).
+  **Glitch pass (user: "continue until there are no glitches, then push to main").** Method: the
+  page's own playback (app tick with cross-fades, deterministic 1/60 s simulation steps) through walk,
+  run, dance and arm raise; the poses the page sends to the worker recorded and replayed in node to
+  separate physics from harness effects (screenshots between chunks let the real-time loop advance
+  the clip in big slow-frame steps: that harness, not the app, produced several "glitches"). Fixes:
+  head included in the collision body for hooded garments (the capped cut at the neck pinched and
+  flung the hood: x7.5 stretch, a trip); a long sleeve's forearm part tracks the forearm collider,
+  the arm parts have a 10 cm reach and are searched first for their own sleeve (the slots filled
+  with torso / upper arm / leg before the forearm inside a long sleeve was ever looked at: the
+  forearm passed through it); armhole-seam particles (within 3 cm, sleeve and body welded) are
+  squeezed out of the armpit crease instead of the own-part rule (tee arm raise: 3.4 -> 1.25 cm deep);
+  elbow crease (upper arm vs forearm of one arm) squeezed out too; the hood collides with the torso
+  part only; quadratic air drag (0.5 rho Cd v^2 / areal density, Cd 0.5; was only a tiny linear
+  term); cloth-on-cloth friction for the fleece (mu 0.6: the hood grips the back instead of sliding
+  and flipping); the zip as a stiff, non-elastic strip; only the cuffs / waistband are elastic rib
+  (the hood opening is a facing); rib stretch compliance 1e-5; **adaptive substep floor 10** (the
+  ladder went down to 6 under load: long sleeves tore in fast arm motion, x5.4 at 6, x2.8 at 8,
+  clean at 10; a slow machine now drops simulated time instead). The QA stepper took the poses over
+  before waiting for the one in flight (it could wait forever). WebAssembly kernels built without
+  fast-math: bit-identical to JS (0 difference after 1,500 substeps), 1.59x. Result, continuous
+  playback in the page, female default body: hoodie walk / run / dance / arm raise max edge
+  x1.76 / 1.83 / 1.85 / 1.89, deepest 0–0.11 cm, 0 trips; tee x2.14 / 2.10 / 2.16 / 2.93, deepest
+  ≤ 1.09 cm, 0 trips; contact sheets checked (sleeves stay on the arms, hood lies on the back).
+  All 8 test suites pass.

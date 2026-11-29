@@ -5,6 +5,8 @@
 // sleeve and the torso side, and the front and back, from passing through each other.
 
 export const SELF = { dist: 0.7, skip: 3.2, every: 2 };
+// cloth-on-cloth friction (c.P.selfFriction, per fabric): the sliding of two touching layers during the
+// substep (positions vs cl.selfPrev, the substep start) is reduced by mu x the push that separates them
 
 export function makeSelfCollision(c, G, opt = {}) {
   const { dist, skip, every } = { ...SELF, ...opt };
@@ -16,7 +18,7 @@ export function makeSelfCollision(c, G, opt = {}) {
   let tick = 0;
   return (cl) => {
     if (!cl.welded || (tick++ % every)) return;
-    const x = cl.x, w = cl.w, rep = cl.rep;
+    const x = cl.x, w = cl.w, rep = cl.rep, mu = cl.P?.selfFriction ?? 0, pv = mu > 0 ? cl.selfPrev : null;
     head.fill(-1);
     for (let i = 0; i < n; i++) {
       if (w[i] === 0) continue;
@@ -37,6 +39,16 @@ export function makeSelfCollision(c, G, opt = {}) {
           const l = Math.sqrt(l2), ws = w[i] + w[j], k = (dist - l) / l / ws;
           x[3 * i] -= w[i] * k * dx; x[3 * i + 1] -= w[i] * k * dy; x[3 * i + 2] -= w[i] * k * dz;
           x[3 * j] += w[j] * k * dx; x[3 * j + 1] += w[j] * k * dy; x[3 * j + 2] += w[j] * k * dz;
+          if (pv) { // static friction between the two layers, limited by mu x the normal correction
+            const nx = dx / l, ny = dy / l, nz = dz / l, corr = dist - l;
+            const rx = (x[3 * j] - pv[3 * j]) - (x[3 * i] - pv[3 * i]), ry = (x[3 * j + 1] - pv[3 * j + 1]) - (x[3 * i + 1] - pv[3 * i + 1]), rz = (x[3 * j + 2] - pv[3 * j + 2]) - (x[3 * i + 2] - pv[3 * i + 2]);
+            const rn = rx * nx + ry * ny + rz * nz, tx = rx - rn * nx, ty = ry - rn * ny, tz = rz - rn * nz, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+            if (tl > 1e-12) {
+              const f = Math.min(1, (mu * corr) / tl) / ws;
+              x[3 * i] += w[i] * f * tx; x[3 * i + 1] += w[i] * f * ty; x[3 * i + 2] += w[i] * f * tz;
+              x[3 * j] -= w[j] * f * tx; x[3 * j + 1] -= w[j] * f * ty; x[3 * j + 2] -= w[j] * f * tz;
+            }
+          }
         }
       }
     }

@@ -22,16 +22,21 @@ export const COLLIDE = {
 };
 export const PARTS = [ // index order matters: live.js prefers 0 (torso) for body pieces, 1 / 2 for the sleeves
   { name: 'torso', bones: ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'RightShoulder'] },
-  { name: 'armL', bones: ['LeftArm'] },
-  { name: 'armR', bones: ['RightArm'] },
+  // arms: a loose (long) sleeve hangs up to ~10 cm from the skin; within that reach the arm part is
+  // always tracked, or a fast arm (dance) crosses the sleeve between two discoveries (tunnelling)
+  { name: 'armL', bones: ['LeftArm'], reach: 10 },
+  { name: 'armR', bones: ['RightArm'], reach: 10 },
   { name: 'legL', bones: ['LeftUpLeg', 'LeftLeg'] },
   { name: 'legR', bones: ['RightUpLeg', 'RightLeg'] },
   // forearms + hands apart from the upper arms: a bent elbow is then a crease between two parts
   // (handled like the armpit), not a fold inside one field
-  { name: 'foreL', bones: ['LeftForeArm', 'LeftHand'] },
-  { name: 'foreR', bones: ['RightForeArm', 'RightHand'] },
+  { name: 'foreL', bones: ['LeftForeArm', 'LeftHand'], reach: 10 },
+  { name: 'foreR', bones: ['RightForeArm', 'RightHand'], reach: 10 },
 ];
 const ARMS = new Set([1, 2, 5, 6]); // upper arms, forearms (PARTS indices)
+const SAME_LIMB = { 1: 5, 5: 1, 2: 6, 6: 2 }; // upper arm <-> forearm of the same arm (the elbow crease)
+const ORDER_ALL = PARTS.map((_, k) => k);
+const ORDER = PARTS.map((_, p) => { const first = [p, ...(SAME_LIMB[p] !== undefined ? [SAME_LIMB[p]] : [])]; return [...first, ...ORDER_ALL.filter((k) => !first.includes(k))]; });
 const NEXT = { Hips: 'Spine', Spine: 'Spine1', Spine1: 'Spine2', Spine2: 'Neck', Neck: 'Head', LeftShoulder: 'LeftArm', RightShoulder: 'RightArm',
   LeftArm: 'LeftForeArm', RightArm: 'RightForeArm', LeftForeArm: 'LeftHand', RightForeArm: 'RightHand', LeftUpLeg: 'LeftLeg', RightUpLeg: 'RightLeg' };
 
@@ -76,8 +81,9 @@ export class Collider {
         const a = body.tris[t], b = body.tris[t + 1], c = body.tris[t + 2], o = k * nv;
         if (Math.max(pw[o + a], pw[o + b], pw[o + c]) >= C.partWeight) tris.push(a, b, c);
       }
-      const grid = tris.length ? buildPartGrid(body.pos, body.nrm, tris, vclu, { ...C, body: opt.sdf }) : null;
-      return { name: p.name, grid, bones: p.bones.map((n) => at.get(n)).filter((b) => b !== undefined), tris: tris.length / 3 };
+      const reach = p.reach ?? C.reach;
+      const grid = tris.length ? buildPartGrid(body.pos, body.nrm, tris, vclu, { ...C, reach, body: opt.sdf }) : null;
+      return { name: p.name, reach, grid, bones: p.bones.map((n) => at.get(n)).filter((b) => b !== undefined), tris: tris.length / 3 };
     });
     // rest capsules per part bone (segment head -> next head, radius over its dominant vertices)
     this.cap = new Float64Array(7 * nb); // ax ay az bx by bz r (rest)
@@ -102,10 +108,12 @@ export class Collider {
    * Bind to a cloth of n particles (slot arrays). pref: preferred part per particle (sleeve -> its
    * arm, body pieces -> torso): projected first, and it wins where two parts pinch the cloth.
    */
-  attach(n, pref = null) {
+  attach(n, pref = null, only = null, junction = null) {
     const S = this.C.slots;
     this.n = n;
     this.pref = pref;
+    this.only = only; // per particle: -1 any part, else the only part it collides with (the hood: the torso)
+    this.junction = junction; // per particle: 1 on the armhole seam (sleeve and body welded): squeezed out of a pinch, no own-part rule
     this.slotP = new Int8Array(S * n).fill(-1);
     this.slotC = new Int32Array(S * n);
     this.dmin = new Float32Array(n).fill(9);
@@ -113,6 +121,7 @@ export class Collider {
     this.contact = new Uint8Array(n);
     this.cn = new Float64Array(3 * n);
     this.cpen = new Float64Array(n);
+    this.cpart = new Int8Array(n); // part of the deepest contact (to tell an elbow crease from an armpit)
     this.cvs = new Float64Array(3 * n);
   }
 
@@ -138,10 +147,16 @@ export class Collider {
       if (w[i] === 0) continue;
       const px = x[3 * i], py = x[3 * i + 1], pz = x[3 * i + 2];
       let used = 0;
-      for (let k = 0; k < parts.length && used < S; k++) {
+      const only = this.only ? this.only[i] : -1;
+      // search order: the particle's own part, the other part of the same arm (a sleeve's upper arm /
+      // forearm), then the rest. In index order the slots could fill up with the torso, the upper arm
+      // and a leg before the forearm inside a long sleeve was ever looked at (it then passed through)
+      const order = this.pref ? ORDER[this.pref[i]] : ORDER_ALL;
+      for (let q = 0; q < order.length && used < S; q++) {
+        const k = order[q];
         const g = parts[k].grid;
-        if (!g) continue;
-        let bb = -1, bd = reach;
+        if (!g || (only >= 0 && k !== only)) continue;
+        let bb = -1, bd = parts[k].reach ?? reach;
         for (const b of parts[k].bones) {
           const o = 7 * b, dd = segDist(px, py, pz, posed, o) - posed[o + 6];
           if (dd < bd) { bd = dd; bb = b; }
@@ -160,12 +175,8 @@ export class Collider {
           c = c2;
         }
         if (ok < 0) continue;
-        let at = used;
-        if (this.pref && this.pref[i] === k && used > 0) { // preferred part first
-          this.slotP[s0 + used] = this.slotP[s0]; this.slotC[s0 + used] = this.slotC[s0]; at = 0;
-        }
-        this.slotP[s0 + at] = k;
-        this.slotC[s0 + at] = ok;
+        this.slotP[s0 + used] = k; // the preferred part (searched first) is in slot 0 when found
+        this.slotC[s0 + used] = ok;
         used++;
       }
     }
@@ -208,7 +219,11 @@ export class Collider {
           this.pinched++;
           // between an arm and the torso the particle's own part wins (a sleeve stays under the arm,
           // the body piece on the chest: squeezing it out of the gap lets the arm pierce the sleeve)
-          if (this.pref && (ARMS.has(k) || ARMS.has(this.pref[i]))) continue;
+          // ... but in an elbow crease (upper arm vs forearm of one arm) the cloth is squeezed out of the
+          // crease like anywhere else: skipping the forearm there let it pop through the sleeve
+          // ... and on the armhole seam itself (sleeve + body welded) the cloth belongs to both sides:
+          // squeezed out of the armpit crease too, or a raised arm pushed through the underarm corner
+          if (this.pref && !this.junction?.[i] && SAME_LIMB[k] !== this.cpart[i] && (ARMS.has(k) || ARMS.has(this.pref[i]))) continue;
           let bx = nx + cn[ix], by = ny + cn[ix + 1], bz = nz + cn[ix + 2];
           const bl = Math.sqrt(bx * bx + by * by + bz * bz);
           if (bl > 0.15) { bx /= bl; by /= bl; bz /= bl; x[ix] += pen * bx; x[ix + 1] += pen * by; x[ix + 2] += pen * bz; }
@@ -228,7 +243,7 @@ export class Collider {
           if (tl > 1e-12) { const f = Math.min(1, (mu * pen) / tl); x[ix] -= f * tx; x[ix + 1] -= f * ty; x[ix + 2] -= f * tz; }
         }
         if (pen > cpen[i] || !contact[i]) {
-          contact[i] = 1; cpen[i] = pen;
+          contact[i] = 1; cpen[i] = pen; this.cpart[i] = k;
           cn[ix] = nx; cn[ix + 1] = ny; cn[ix + 2] = nz;
           cvs[ix] = ux / dt; cvs[ix + 1] = uy / dt; cvs[ix + 2] = uz / dt;
         }

@@ -21,14 +21,17 @@ export function clothBodyInput(S, F, inp) {
   for (let i = 0; i < 3 * n; i++) pos[i] = rest[i] * k;
   const nrm = Float32Array.from(normals);
   const H = L.hpsY * k, crotch = L.crotch * k;
-  // collision triangles: torso, arms, upper legs and the neck (no head above the jaw line)
-  const yLo = crotch - 30, yHi = H + 9;
+  // collision triangles: torso, arms, upper legs and the neck (no head above the jaw line). A garment
+  // with a hood also collides with the whole head: no cut (and no capped hole) near the hood, and a
+  // swinging hood bounces off the head instead of passing through it
+  const withHead = garment?.type === 'hoodie';
+  const yLo = crotch - 30, yHi = withHead ? Infinity : H + 9;
   const idx = S.index, tris = [], cls = [];
   for (let t = 0; t < idx.length; t += 3) {
     const a = idx[t], b = idx[t + 1], c = idx[t + 2];
     const yc = (pos[3 * a + 1] + pos[3 * b + 1] + pos[3 * c + 1]) / 3;
     if (yc < yLo || yc > yHi) continue;
-    if (S.head[a] > 0.6 && S.head[b] > 0.6 && S.head[c] > 0.6 && yc > H) continue;
+    if (!withHead && S.head[a] > 0.6 && S.head[b] > 0.6 && S.head[c] > 0.6 && yc > H) continue;
     tris.push(a, b, c);
     // binding class: 0 torso / legs / neck, 1 upper arm, 2 forearm / hand (the cloth must not follow a hand)
     const arm = (Math.max(S.aL[a], S.aR[a]) + Math.max(S.aL[b], S.aR[b]) + Math.max(S.aL[c], S.aR[c])) / 3;

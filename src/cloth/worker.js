@@ -22,6 +22,13 @@ import { Collider } from './collider.js';
 import { LiveSim } from './live.js';
 import { LiveFit } from './liveFit.js';
 import { freeEdgeDist } from './fields.js';
+import { loadClothWasm, homeCloth } from './wasm.js';
+import clothWasmUrl from '../../wasm/cloth.wasm?url';
+
+// WebAssembly solver kernels (wasm/cloth.c): compiled once; every drape's cloth is homed in its own
+// instance (wasm.js). Until it is ready, or without WebAssembly, the JS kernels run.
+let wasmOn = true;
+loadClothWasm(clothWasmUrl).then((ok) => { wasmOn = ok; });
 
 let cur = null;      // { id, job, live }
 let last = null;     // finished drape: { id, job, x0, coverIdx }
@@ -77,7 +84,7 @@ function liveStart(m) {
   }
   const F = job.mesh.fields, hem = [];
   for (let i = 0; i < job.D.cloth.n; i++) if (F[4 * i + 2] < 1 && job.D.cloth.rep[i] === i) hem.push(i);
-  const sim = new LiveSim(job, coll, { SI: m.SI, SW: m.SW }, m.names, { ...m.opt, u0: last.x0, G: job.D.G, hem: Int32Array.from(hem) });
+  const sim = new LiveSim(job, coll, { SI: m.SI, SW: m.SW }, m.names, { ...m.opt, u0: last.x0, G: job.D.G, hem: Int32Array.from(hem), arms: body.B.arm });
   const fit = new LiveFit(job.D.cloth, freeEdgeDist(job.mesh.fields, job.D.cloth.n), body.pos, last.coverIdx, m.skin);
   if (m.opt?.adapt !== undefined) sim.adapt = Boolean(m.opt.adapt);
   live = { id: m.job, sim, fit, frames: 0, nb: body.pos.length / 3, pool: [] };
@@ -122,6 +129,7 @@ self.onmessage = (e) => {
       live = null;
       try {
         const job = new DrapeJob(msg);
+        if (wasmOn && msg.wasm !== false) homeCloth(job.D.cloth, { bendCompLive: job.D.cloth.bendComp.length });
         cur = { id: msg.job, job, live: msg.live !== false };
         self.postMessage({ type: 'start', job: msg.job, mesh: job.mesh, phase: job.phase, x: job.positions() });
       } catch (err) {

@@ -11,17 +11,18 @@
 // Robustness: teleport (re-skin the current local shape onto a new pose) on seek / jumps, bounded
 // catch-up, sleep when settled on a still pose, watchdog with reset and fall back.
 
-import { solveDistances, syncWelded } from './solver.js';
+import { solveDistances, syncWelded, bendForces } from './solver.js';
 import { ClusterSet, boneRemap, blend, invert34, xform, lerpPose, identityPose } from './clusters.js';
 import { makeSelfCollision } from './selfcollide.js';
 
 export const LIVE = {
-  fps: 60, substeps: 12, ladder: [12, 10, 8, 6], budgetMs: 9,
+  fps: 60, substeps: 12, ladder: [12, 10], budgetMs: 9, // ladder floor 10: at 8 / 6 substeps long sleeves tore in fast arm motion (dance -> arm raise: x2.8 / x5.4); a slow machine drops time (maxCatchUp) instead
   selfEvery: 3,         // substeps between self-collision passes
   maxCatchUp: 3,        // frames simulated per pose message at most (older time is dropped)
   discoverEvery: 8,     // substeps between collider discoveries
   damping: 1.5,         // 1/s, relative to the body
   air: 0.15,            // 1/s, absolute
+  dragCd: 0.5,          // quadratic air drag a = 0.5 rho_air Cd |v| v / (areal density), Cd averaged over orientations
   friction: 0.45, staticFriction: 0.45,
   bendScale: 0.5,       // bending compliance x this while moving: 12 single-pass substeps (the drape uses 20) left the
                         // fabric crinkly (paper-like 2 cm creases); jersey folds are rounder
@@ -53,12 +54,41 @@ export class LiveSim {
     if (opt.thickness === undefined) this.P.thickness = Math.max(LIVE.thickness, c.P.thickness + 0.15); // thick fabric: larger skin offset
     this.self = this.P.G ? makeSelfCollision(c, this.P.G, { every: this.P.selfEvery }) : job.D.self;
     this.coll = collider;
-    this.bendComp = Float64Array.from(c.bendComp, (v) => v * this.P.bendScale);
+    // the scaled bending compliance lives next to the cloth's arrays (WebAssembly memory when homed)
+    this.bendComp = c.bendCompLive && c.bendCompLive.length === c.bendComp.length ? c.bendCompLive : new Float64Array(c.bendComp.length);
+    for (let i = 0; i < c.bendComp.length; i++) this.bendComp[i] = c.bendComp[i] * this.P.bendScale;
     this.SI = bind.SI; this.SW = bind.SW;
     const n = (this.n = c.n), nb = (this.nb = names.length);
-    // preferred collider part per particle: sleeves their arm (+x = left), body pieces and the hood the torso
-    const vk = this.P.G?.mesh.vertexKind, u0x = this.P.u0 ?? c.x;
-    collider.attach(n, vk ? Int8Array.from({ length: n }, (_, i) => (vk[i] === 1 ? (u0x[3 * i] > 0 ? 1 : 2) : 0)) : null);
+    // preferred collider part per particle: sleeves their arm (+x = left; a long sleeve's forearm part
+    // the forearm: nearer the elbow -> wrist segment than the shoulder -> elbow one at rest), body
+    // pieces and the hood the torso
+    const vk = this.P.G?.mesh.vertexKind, u0x = this.P.u0 ?? c.x, arms = this.P.arms;
+    const segD = (p, a, b) => { const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+      const t = Math.max(0, Math.min(1, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / (ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2 || 1)));
+      return Math.hypot(ap[0] - t * ab[0], ap[1] - t * ab[1], ap[2] - t * ab[2]); };
+    const armPart = (i) => {
+      const left = u0x[3 * i] > 0, A = arms?.[left ? 0 : 1];
+      if (A?.elbow && A?.wrist) { const p = [u0x[3 * i], u0x[3 * i + 1], u0x[3 * i + 2]]; if (segD(p, A.elbow, A.wrist) < segD(p, A.J, A.elbow)) return left ? 5 : 6; }
+      return left ? 1 : 2;
+    };
+    // the hood (worn down on the neck / upper back) collides with the torso part only (shoulders, neck,
+    // head): the upper arms swinging up next to it must not pinch it between arm and torso and fling it
+    // armhole-seam particles: weld groups with both sleeve and body vertices
+    let junction = null;
+    if (vk) {
+      const has = new Uint8Array(n);
+      for (let i = 0; i < n; i++) has[c.rep[i]] |= vk[i] === 1 ? 1 : vk[i] === 0 ? 2 : 0;
+      const seam = [];
+      for (let i = 0; i < n; i++) if (has[c.rep[i]] === 3 && c.rep[i] === i) seam.push(i);
+      // the armpit crease band: within 3 cm (at rest) of the armhole seam
+      junction = Uint8Array.from({ length: n }, (_, i) => {
+        if (vk[i] === 2) return 0;
+        for (const j of seam) if ((u0x[3 * i] - u0x[3 * j]) ** 2 + (u0x[3 * i + 1] - u0x[3 * j + 1]) ** 2 + (u0x[3 * i + 2] - u0x[3 * j + 2]) ** 2 < 9) return 1;
+        return 0;
+      });
+    }
+    collider.attach(n, vk ? Int8Array.from({ length: n }, (_, i) => (vk[i] === 1 ? armPart(i) : 0)) : null,
+      vk ? Int8Array.from({ length: n }, (_, i) => (vk[i] === 2 ? 0 : -1)) : null, junction);
     this.u0 = Float32Array.from(this.P.u0 ?? c.x); // the settled drape = local shape at the rest pose
     this.car = new ClusterSet();
     const remap = boneRemap(names, LEGS);
@@ -195,7 +225,9 @@ export class LiveSim {
   _substep(dt) {
     const { c, p, vs, carId, P } = this, { x, v, w } = c, car = this.car, n = this.n;
     const dt2 = dt * dt, kd = Math.max(0, 1 - P.damping * dt), ka = Math.max(0, 1 - P.air * dt), g = 981 * dt;
+    const kq = (0.5 * 1.2e-3 * P.dragCd) / c.P.density * dt; // quadratic air drag (1/cm), semi-implicit below
     const M = car.M, Mpi = car.Mpi, q = this.M;
+    if (c.isoC.length || c.isoSC.length) bendForces(c, dt);
     for (let i = 0; i < n; i++) {
       const ix = 3 * i;
       p[ix] = x[ix]; p[ix + 1] = x[ix + 1]; p[ix + 2] = x[ix + 2];
@@ -207,12 +239,14 @@ export class LiveSim {
       vs[ix] = sx; vs[ix + 1] = sy; vs[ix + 2] = sz;
       v[ix + 1] -= g;
       v[ix] = (sx + (v[ix] - sx) * kd) * ka; v[ix + 1] = (sy + (v[ix + 1] - sy) * kd) * ka; v[ix + 2] = (sz + (v[ix + 2] - sz) * kd) * ka;
+      const kv = 1 / (1 + kq * Math.sqrt(v[ix] * v[ix] + v[ix + 1] * v[ix + 1] + v[ix + 2] * v[ix + 2])); // still air: drag on the world velocity
+      v[ix] *= kv; v[ix + 1] *= kv; v[ix + 2] *= kv;
       x[ix] += v[ix] * dt; x[ix + 1] += v[ix + 1] * dt; x[ix + 2] += v[ix + 2] * dt;
     }
-    solveDistances(x, w, c.edges, c.edgeRest, c.P.stretch, null, dt2);
+    solveDistances(x, w, c.edges, c.edgeRest, c.P.stretch, c.edgeComp, dt2);
     solveDistances(x, w, c.bends, c.bendRest, 0, this.bendComp, dt2);
     solveDistances(x, w, c.seamBends, c.seamBendRest, c.P.seamBend * P.bendScale, null, dt2);
-    this.self(c);
+    c.selfPrev = p; this.self(c);
     this.coll.project(x, p, w, P.thickness, P.staticFriction, dt);
     const vmax = P.maxRelSpeed;
     let rel = 0, relSum = 0;
