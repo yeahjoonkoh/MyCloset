@@ -27,7 +27,7 @@ const TIPS = {
 /**
  * @param {HTMLElement} slot  panel.clothingSlot
  * @param {object} garment    public/garments/<id>.json
- * @param {{ onOn(on), onSize(id), onMap(on), onPattern?(), onMode?(mode), onSkip?() }} h
+ * @param {{ onOn(on), onSize(id), onMap(on), onPattern?(), onMode?(mode), onSkip?(), onMotion?(m) }} h
  */
 export function createClothing(slot, garment, h) {
   const on = el('input', { type: 'checkbox', checked: true });
@@ -53,7 +53,18 @@ export function createClothing(slot, garment, h) {
   skip.addEventListener('click', () => h.onSkip?.());
   const statusText = el('span', { className: 'g-status-text' });
   const status = el('div', { className: 'g-status' }, [statusText, skip]);
-  const note = el('div', { className: 'g-note', textContent: 'Clip playing: the draped cloth follows the body by skinning — cloth is not simulated during motion yet.' });
+  const note = el('div', { className: 'g-note' });
+  // WP21: cloth motion while a clip plays (live simulation / follow the body by skinning)
+  const motionBtns = [['live', 'Live', 'Simulate the sewn cloth while the body moves (swing, folds, contact)'], ['off', 'Off (follow body)', 'The draped cloth follows the body by skinning (no simulation)']].map(([id, label, title]) => {
+    const b = el('button', { type: 'button', className: 'seg', textContent: label, title });
+    b.dataset.motion = id;
+    b.addEventListener('click', () => h.onMotion?.(id));
+    return b;
+  });
+  const motionRow = el('div', { className: 'g-mode', hidden: true }, [
+    el('span', { className: 'g-mode-label', textContent: 'Cloth motion' }),
+    el('div', { className: 'segmented', role: 'group', ariaLabel: 'Cloth motion' }, motionBtns),
+  ]);
   const modeRow = el('div', { className: 'g-mode', hidden: !h.onMode }, [
     el('span', { className: 'g-mode-label', textContent: 'Garment' }),
     el('div', { className: 'segmented', role: 'group', ariaLabel: 'Garment mode' }, modeBtns),
@@ -92,7 +103,7 @@ export function createClothing(slot, garment, h) {
       el('label', { className: 'soft', title: 'Colour the shirt by fit: tight (orange) to loose (blue)' }, [map, el('span', { textContent: 'Fit map' })]),
     ]),
     el('div', { className: 'segmented sizes', role: 'group', ariaLabel: 'T-shirt size' }, sizeBtns),
-    modeRow, status, note, rec, table, legend, patternBtn,
+    modeRow, motionRow, status, note, rec, table, legend, patternBtn,
   );
   slot.hidden = false;
   setTicks(false);
@@ -108,7 +119,7 @@ export function createClothing(slot, garment, h) {
     },
     /**
      * WP20: stitched-mode state { mode, hd, status: { phase, text }, busy, clipPlaying,
-     * strain: { region: { max } } | null }.
+     * strain: { region: { max } } | null }; WP21: motion ('live' | 'off'), fallback (reason or ''), liveText.
      */
     setStitched(st) {
       for (const b of modeBtns) b.classList.toggle('active', b.dataset.mode === st.mode);
@@ -117,7 +128,14 @@ export function createClothing(slot, garment, h) {
       statusText.textContent = st.status.text;
       status.classList.toggle('error', st.status.phase === 'error');
       skip.hidden = !(st.busy && st.status.phase !== 'waiting');
-      note.hidden = !(on && st.clipPlaying);
+      motionRow.hidden = !on || !h.onMotion;
+      for (const b of motionBtns) b.classList.toggle('active', b.dataset.motion === (st.motion ?? 'off'));
+      const live = st.motion === 'live' && !st.fallback;
+      note.textContent = st.fallback ? `Cloth motion paused (${st.fallback}): the cloth follows the body${st.recovering ? ' and restarts in a moment' : ' by skinning; click Live to retry'}.`
+        : live ? (st.liveText || 'Cloth motion: live simulation starts when the drape has settled.')
+          : 'Cloth motion off: the draped cloth follows the body by skinning (not simulated).';
+      note.classList.toggle('info', live);
+      note.hidden = !on || (!st.fallback && !(st.clipPlaying || live));
       setTicks(on);
       table.classList.toggle('stitched', on && Boolean(st.strain));
       for (const [id] of ROWS) {

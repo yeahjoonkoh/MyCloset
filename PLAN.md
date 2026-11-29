@@ -1047,3 +1047,25 @@ User 2026-11-29: "Yes, start sewing".
   as displayed, at least approximately.
 - UI: "Cloth motion: Live / Off (follow body)" in the Clothing block, default Live if it holds up.
 - The t-shirt neckline dragging toward a raised arm (seen with the shell) should be gone.
+- 2026-11-29: MIT `LICENSE` added (code only; README states third-party terms), commit `963b8a7`.
+  Remote `origin` = github.com/yeahjoonkoh/MyCloset (public, set by the user). The user's first
+  `git push` failed with "mmap failed: Operation canceled": `~/Documents` is iCloud-synced and macOS
+  had offloaded ("dataless") 16 of git's internal files. Fix: git data moved out of the synced
+  folder with `git init --separate-git-dir ~/Developer/git/MyCloset.git` (the project's `.git` is
+  now a pointer file), repacked into one pack (5.9 MB), fsck clean. Push still to be run by the user
+  (needs their GitHub login). Open: whether to keep `animations_mixamo.glb` and the Gmail author
+  address in a public repository.
+
+### Round 10 status
+- 2026-11-29 (WP21): live cloth in Stitched mode while clips play (`src/cloth/clusters.js`, `partSdf.js`, `collider.js`, `live.js`, `liveFit.js`, `skinWeights.js`, `liveClient.js`, `liveQa.js`; worker / stitched / clothMesh / UI / main extended; `test/live.test.mjs`, `test/lib/pose.mjs`; details docs/NOTES.md "WP21"): collision with the animated body through 7 overlapping per-part rest-space SDFs (torso, upper arms, forearms + hands, upper legs; caps over the cuts, ownership against the whole-body SDF) queried by inverse linear-blend skinning (453 skin clusters, fixed-point hops), posed gradient / distance, surface-velocity friction, pinch rules (arm-torso: own part wins; elsewhere bisector); fixed 60 Hz x 12 substeps in the worker driven by per-frame bone matrices (one message in flight, pooled transferable buffers), cloth returned in rest space and skinned on the current pose (sim latency invisible), carrier-relative damping, sleep at rest, jumps (seek, paused switch, tab wake) simulated through a 15-frame blend, start / recovery dressed from the rest drape in 30 frames, watchdog (NaN, >60 edges > x2 or one > x8, deep particles, mean speed) re-dresses, 3 trips -> follow-body + automatic restart after 1.5 s; posed-space skin cover; UI "Cloth motion: Live / Off (follow body)", **default Live**. Sim 9.4-10.9 ms per frame (F M, 2,330 particles), 11.4-12.4 ms (M XL, 2,756), 13.7 ms (F 163/100 XXL); no watchdog trip in any ordinary-use scenario tested after the fixes (all clips both default bodies in M and recommended sizes, cross-fades, pause / paused switch / resume, tab wake, soft motion on/off, Shell <-> Stitched, size / slider / sex change while playing); before the fixes the user's "stretch x1.88" came from single pinched armpit / elbow edges, re-placement on pose jumps and linear bone blends through big jumps. All node tests PASS (solver, skeleton, spring, garment, pattern, cloth, live), vite build OK, console clean; contact sheets `docs/review/web-r10-cloth-*.jpg`. Limits: a long hem catches between the thighs (crotch notch, all walks / runs, worst on the heavy body) and under the buttocks in the run (dark fold); the front armpit crumples into a sharp fold under a forward-raised arm; male XL: arm skin pierces the sleeve cuff for a few frames when the arms swing forward fast (dance / run), crinkly 2 cm creases on loose sizes; size S on the male: up to 4.6 cm of arm inside the torso cloth at the armpit (hidden under the arm, 46-52 particles); loose XXL looks papery in the run; real-time frame pacing not judged (hidden browser pane throttles rAF; judged with the deterministic stepper).
+- 2026-11-29 (orchestrator review of WP21, frame sequences): opened the walk off/live comparison,
+  the female arm-raise sheet, the male XL run sheet and the live page (female M, walk, Live). Tests
+  ALL PASS (7 suites), console clean, no watchdog trips seen. **Good:** idle and walk — the hem hangs
+  and swings instead of splitting with the thighs, the neckline stays seated when an arm is raised.
+  **Not good enough yet:** run is crinkly/papery with light skin patches at the back of the sleeve
+  cap and a dark fold at the buttock crease; arm raise shows light patches and a crumple at the
+  armpit / back armhole; the front hem catches in a notch at the crotch (visible in walk on the
+  live page); male cuffs pierced in fast forward swings (dance); tight sizes let the arm into the
+  torso cloth at the armpit. Soft motion is not seen by the cloth collider. Default left at Live
+  (agent's choice) pending the user's call. Committed locally, not pushed (a push publishes to
+  GitHub Pages).

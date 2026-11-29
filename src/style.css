@@ -178,6 +178,7 @@ input[type='range'] { width: 100%; margin: 3px 0 0; height: 16px; accent-color: 
 .g-skip[hidden] { display: none; }
 .g-note { font-size: 11px; line-height: 1.35; color: #7a5a12; background: #fbf3dc; border: 1px solid #efe0b0; border-radius: 6px; padding: 4px 7px; margin: 2px 0 4px; }
 .g-note[hidden] { display: none; }
+.g-note.info { color: #2f4a5c; background: #eef4f8; border-color: #d3e2ec; }
 .g-table.stitched { grid-template-columns: 1fr auto auto auto; }
 .g-strain { text-align: right; padding-left: 6px; color: var(--muted); font-size: 11px; }
 .g-table:not(.stitched) .g-strain { display: none; }

@@ -8,6 +8,7 @@ import { Jiggle } from './jiggle.js';
 import { Garment } from './garment.js';
 import { createClothing } from './garmentUi.js';
 import { Stitched } from './cloth/stitched.js';
+import { liveQa } from './cloth/liveQa.js';
 import { createPatternView, patternQa } from './patternView.js';
 import { createQa } from './qa.js';
 import { createScene } from './scene.js';
@@ -74,7 +75,8 @@ let stitched = null;   // WP20 sewn + draped shirt (cloth/stitched.js)
 function syncStitched() {
   if (!stitched || !clothing) return;
   clothing.setStitched({ mode: stitched.mode, hd: stitched.hd, status: stitched.status, busy: stitched.busy,
-    clipPlaying: Boolean(animator?.playing && animator.selected), strain: stitched.regionStrain() });
+    clipPlaying: Boolean(animator?.playing && animator.selected), strain: stitched.regionStrain(),
+    motion: stitched.motion, fallback: stitched.fallback, recovering: stitched.recovering, liveText: stitched.liveText });
 }
 
 /** Recompute the shirt if the body or the size changed (at most once per frame); refresh its readout. */
@@ -103,7 +105,7 @@ const panel = createPanel(panelEl, {
   onRevert: (id) => { state.manual.delete(id); update(); },
   onReestimate: () => { state.manual.clear(); update(); },
   onReset: () => { resetInputs(); update(); frame(state.heightCm / 100); },
-  onClip: (id) => { if (!animator?.playing) jiggle.skip(); animator?.select(id); syncAnim(); },
+  onClip: (id) => { if (!animator?.playing) { jiggle.skip(); stitched?.live.teleport(); } animator?.select(id); syncAnim(); },
   onPlay: () => { animator?.setPlaying(!animator.playing); syncAnim(); },
   onSoft: (on) => { jiggle.setEnabled(on); panel.setSoft(jiggle.enabled); },
 });
@@ -304,9 +306,10 @@ async function main() {
       onPattern: garment.data.pattern ? () => patternView?.toggle() : undefined,
       onMode: garment.data.pattern ? (mode) => stitched.setMode(mode) : undefined,
       onSkip: () => stitched.skip(),
+      onMotion: garment.data.pattern ? (m) => stitched.setMotion(m) : undefined,
     });
     if (garment.data.pattern) {
-      stitched = new Stitched(garment, jiggle, syncStitched);
+      stitched = new Stitched(garment, jiggle, syncStitched, () => Boolean(animator && animator.clipWeight > 0));
       stitched.setMode('stitched'); // WP20: the sewn + draped shirt is the default garment (Shell stays one click away)
     }
     syncStitched();
@@ -335,9 +338,10 @@ async function main() {
 
   let statureShown = -1;
   let last = performance.now();
-  renderer.setAnimationLoop((now) => {
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
-    last = now;
+  // WP21: the live cloth must not simulate across a jump (tab hidden, long stall)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) stitched?.live.teleport(); });
+  /** One frame of the app (also driven by QA at a fixed dt, see cloth/liveQa.js play()). */
+  const tick = (dt) => {
     refreshGarment();
     stitched?.update();
     fitArms();
@@ -345,7 +349,16 @@ async function main() {
     if (mannequin.mesh) {
       mannequin.root.updateMatrixWorld(true);
       jiggle.update(dt);
+      stitched?.frame(dt);
     }
+  };
+  let qaDriving = false;
+  renderer.setAnimationLoop((now) => {
+    const raw = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(0.1, raw);
+    if (raw > 0.25) stitched?.live.teleport();
+    last = now;
+    if (!qaDriving) tick(dt);
     controls.update();
     if (mannequin.model) {
       const cm = mannequin.statureCm;
@@ -363,9 +376,9 @@ async function main() {
     get solution() { return solution; },
     get model() { return model; },
     garment: garmentQa(),
-    stitched: stitched ? stitchedQa() : { available: false },
+    stitched: stitched ? stitchedQa(liveQa({ stitched, animator, mannequin, jiggle, render: () => renderer.render(scene, camera), tick, drive: (on) => { qaDriving = on; } })) : { available: false },
     pattern: patternView ? patternQa(patternView, (id) => { garment.setSize(id); clothing.update(garment.report()); }) : { available: false },
-    anim: createQa({ animator, mannequin, jiggle, armFit, clearance: CLEARANCE, armFitConfig: ARM_FIT,
+    anim: createQa({ animator, mannequin, jiggle, armFit, clearance: CLEARANCE, armFitConfig: ARM_FIT, onSeek: () => stitched?.live.teleport(),
       render: () => renderer.render(scene, camera),
       sync: () => { syncAnim(); panel.setSoft(jiggle.enabled); },
       refresh: () => { update({ reestimate: false }); syncAnim(); } }),
@@ -373,7 +386,7 @@ async function main() {
 }
 
 /** QA handle for the stitched shirt (window.mycloset.stitched); settle() waits for the drape. */
-function stitchedQa() {
+function stitchedQa(live) {
   const kick = () => { refreshGarment(); stitched.update(); };
   return {
     stitched,
@@ -383,6 +396,8 @@ function stitchedQa() {
     async settle() { kick(); const s = await stitched.whenSettled(); renderer.render(scene, camera); return s; },
     get stats() { return stitched.stats; },
     get status() { return stitched.status; },
+    setMotion(m) { stitched.setMotion(m); kick(); return stitched.motion; },
+    live,
   };
 }
 

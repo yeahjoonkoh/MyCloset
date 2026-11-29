@@ -2,10 +2,13 @@
 // vertices (seam partners share positions after the weld; their normals are merged here so seams
 // shade smoothly), the shell shirt's fabric look, a rib band at the neckline, twin-needle stitching
 // above the hems, a thin seam line, the real-tension fit colouring, and the body binding (skin /
-// soft-motion weights interpolated from the closest body triangle) that makes the settled cloth
-// follow the body while a clip plays. Positions arrive in cm and are stored in model units.
+// soft-motion weights interpolated from the closest body triangle, skinWeights.js). Positions are
+// the cloth in the body's REST space (cm in, model units stored): the settled drape (WP20, the
+// cloth follows the body by skinning) or, while the cloth is simulated live (WP21), the simulated
+// cloth mapped back to rest space by the worker; skinning puts it on the current pose.
 
 import * as THREE from 'three';
+import { clothSkin } from './skinWeights.js';
 
 // share of a thigh's skin weight the cloth keeps (rest goes to the hips). 1: a hem resting on the thighs
 // rides with them in walk / run (splits a little) - lower values let the thigh pierce the hem.
@@ -124,7 +127,7 @@ export class ClothMesh {
       const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2];
       const vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; // area weighted
-      for (const q of [T[t], T[t + 1], T[t + 2]]) { const r = 3 * rep[q]; N[r] += nx; N[r + 1] += ny; N[r + 2] += nz; }
+      for (let k = 0; k < 3; k++) { const r = 3 * rep[T[t + k]]; N[r] += nx; N[r + 1] += ny; N[r + 2] += nz; }
     }
     for (let i = 0; i < n; i++) {
       const r = 3 * rep[i];
@@ -137,37 +140,22 @@ export class ClothMesh {
     geo.computeBoundingSphere();
   }
 
-  /** Skin / soft-motion weights from the body: bind = { tri (start in tris), bary }, tris = body collision triangles. */
+  /**
+   * Skin / soft-motion weights from the body: bind = { tri (start in tris), bary }, tris = body
+   * collision triangles. Weld groups share their representative's weights (seams never split).
+   * Returns { SI, SW } (also kept in this.skin for the live simulation).
+   */
   bindTo(bind, tris) {
-    if (!this.mesh) return;
-    const bg = this.body.geometry, BSI = bg.attributes.skinIndex.array, BSW = bg.attributes.skinWeight.array;
-    const BJ = bg.attributes.jiggleW?.array, BA = bg.attributes.jiggleArm?.array;
-    const g = this.mesh.geometry, SI = g.attributes.skinIndex.array, SW = g.attributes.skinWeight.array;
-    const JW = g.attributes.jiggleW.array, JA = g.attributes.jiggleArm.array;
-    const acc = new Map();
-    // thigh skin weight: BIND.thighKeep stays on the thigh, the rest goes to the hips
-    const bones = this.body.skeleton.bones, hips = Math.max(0, bones.findIndex((b) => b.name === 'Hips'));
-    const thigh = new Set(bones.map((b, k) => (/UpLeg$/.test(b.name) ? k : -1)).filter((k) => k >= 0));
-    for (let i = 0; i < this.n; i++) {
-      acc.clear();
-      const t = bind.tri[i];
-      JA[i] = 0;
-      for (let q = 0; q < 4; q++) JW[4 * i + q] = 0;
-      for (let c = 0; c < 3; c++) {
-        const v = tris[t + c], w = bind.bary[3 * i + c];
-        for (let q = 0; q < 4; q++) {
-          const b = BSI[4 * v + q], ww = BSW[4 * v + q] * w;
-          if (ww <= 0) continue;
-          if (thigh.has(b)) { acc.set(b, (acc.get(b) ?? 0) + BIND.thighKeep * ww); acc.set(hips, (acc.get(hips) ?? 0) + (1 - BIND.thighKeep) * ww); } else acc.set(b, (acc.get(b) ?? 0) + ww);
-        }
-        if (BJ) for (let q = 0; q < 4; q++) JW[4 * i + q] += w * BJ[4 * v + q];
-        if (BA) JA[i] += w * BA[v];
-      }
-      const top = [...acc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
-      const sum = top.reduce((s, e) => s + e[1], 0) || 1;
-      for (let q = 0; q < 4; q++) { SI[4 * i + q] = top[q]?.[0] ?? 0; SW[4 * i + q] = top[q] ? top[q][1] / sum : 0; }
-    }
+    if (!this.mesh) return null;
+    const bg = this.body.geometry;
+    const sk = clothSkin(bind, tris, this.rep, { SI: bg.attributes.skinIndex.array, SW: bg.attributes.skinWeight.array,
+      JW: bg.attributes.jiggleW?.array, JA: bg.attributes.jiggleArm?.array, names: this.body.skeleton.bones.map((b) => b.name) }, BIND.thighKeep);
+    const g = this.mesh.geometry;
+    g.attributes.skinIndex.array.set(sk.SI); g.attributes.skinWeight.array.set(sk.SW);
+    g.attributes.jiggleW.array.set(sk.JW); g.attributes.jiggleArm.array.set(sk.JA);
     for (const a of ['skinIndex', 'skinWeight', 'jiggleW', 'jiggleArm']) g.attributes[a].needsUpdate = true;
+    this.skin = { SI: sk.SI, SW: sk.SW };
+    return this.skin;
   }
 
   /** Fit index per vertex (-2 stretched .. 0 relaxed .. +2 slack) from strain and clearance (cm). */

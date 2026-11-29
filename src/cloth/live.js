@@ -1,0 +1,282 @@
+// Live cloth simulation while a clip plays (WP21). Pure (runs in the worker and in node).
+// Starts from the settled rest drape (DrapeJob) and keeps stepping the same XPBD cloth with the
+// body moving under it. Time: fixed frames of 1/fps s with `substeps` substeps, driven by pose
+// messages { T (s, monotonic), bone matrices }; the bones are interpolated linearly between the
+// last two poses at every substep. Collision: collider.js (animated body, moving surface friction).
+// Damping is relative to the body ("carrier" = the particle's skin weights with the legs moved to
+// the hips) plus a little absolute air drag, so the cloth is carried but loose parts lag and swing.
+// Output: cloth positions in the body's REST space (inverse of each vertex's skin matrix at the
+// simulated pose); the page skins them with the current bones, so the cloth stays on the body even
+// though the simulation runs a frame behind the display.
+// Robustness: teleport (re-skin the current local shape onto a new pose) on seek / jumps, bounded
+// catch-up, sleep when settled on a still pose, watchdog with reset and fall back.
+
+import { solveDistances, syncWelded } from './solver.js';
+import { ClusterSet, boneRemap, blend, invert34, xform, lerpPose, identityPose } from './clusters.js';
+import { makeSelfCollision } from './selfcollide.js';
+
+export const LIVE = {
+  fps: 60, substeps: 12, ladder: [12, 10, 8, 6], budgetMs: 9,
+  selfEvery: 3,         // substeps between self-collision passes
+  maxCatchUp: 3,        // frames simulated per pose message at most (older time is dropped)
+  discoverEvery: 8,     // substeps between collider discoveries
+  damping: 1.5,         // 1/s, relative to the body
+  air: 0.15,            // 1/s, absolute
+  friction: 0.45, staticFriction: 0.45,
+  bendScale: 0.5,       // bending compliance x this while moving: 12 single-pass substeps (the drape uses 20) left the
+                        // fabric crinkly (paper-like 2 cm creases); jersey folds are rounder
+  thickness: 0.45,      // cm skin offset while moving (the rest drape uses 0.3): the 2 cm cloth triangles must clear a curved, skinned surface
+  maxRelSpeed: 500,     // cm/s relative to the body
+  teleportCm: 15,
+  blendFrames: 15,      // frames simulated through a pose jump (0.25 s)
+  dressFrames: 30,      // frames from the rest pose to the first pose (start / recovery)       // a bone moving more than this between two poses = jump (seek, clip switch while paused)
+  sleepSpeed: 0.8, sleepAfter: 0.8,
+  // stretch: a run-away = more than stretchCount edges beyond `stretch` or one edge beyond `blowup`. In
+  // ordinary motion single edges pinched in an armpit / elbow crease reach x4-5 and up to ~45 edges
+  // pass x1.6 for a frame (tight sizes, dance); they recover by themselves and must not trip it
+  wd: { grace: 20, stretch: 2, stretchCount: 60, blowup: 8, deepCm: 2.5, deepCount: 25, speed: 600, window: 8, maxTrips: 3 },
+};
+const LEGS = { LeftUpLeg: 'Hips', RightUpLeg: 'Hips', LeftLeg: 'Hips', RightLeg: 'Hips' };
+
+export class LiveSim {
+  /**
+   * @param {object} job  finished DrapeJob (its cloth is reused)
+   * @param {import('./collider.js').Collider} collider
+   * @param {{ SI: Uint16Array, SW: Float32Array }} bind  render skin weights per cloth vertex (4 each)
+   * @param {string[]} names  bone names
+   * @param {{ u0?: Float32Array, G?: object }} opt  u0: the settled drape (default: the cloth's positions); G: pattern (own self-collision rate)
+   */
+  constructor(job, collider, bind, names, opt = {}) {
+    this.P = { ...LIVE, ...opt, wd: { ...LIVE.wd, ...opt.wd } };
+    const c = (this.c = job.D.cloth);
+    this.self = this.P.G ? makeSelfCollision(c, this.P.G, { every: this.P.selfEvery }) : job.D.self;
+    this.coll = collider;
+    this.bendComp = Float64Array.from(c.bendComp, (v) => v * this.P.bendScale);
+    this.SI = bind.SI; this.SW = bind.SW;
+    const n = (this.n = c.n), nb = (this.nb = names.length);
+    // preferred collider part per particle: sleeves their arm (+x = left), body pieces the torso
+    const vp = this.P.G?.mesh.vertexPiece, u0x = this.P.u0 ?? c.x;
+    collider.attach(n, vp ? Int8Array.from({ length: n }, (_, i) => (vp[i] >= 2 ? (u0x[3 * i] > 0 ? 1 : 2) : 0)) : null);
+    this.u0 = Float32Array.from(this.P.u0 ?? c.x); // the settled drape = local shape at the rest pose
+    this.car = new ClusterSet();
+    const remap = boneRemap(names, LEGS);
+    this.carId = Int32Array.from({ length: n }, (_, i) => this.car.add(bind.SI, bind.SW, 4 * i, remap));
+    this.car.finalize();
+    this.PA = new Float64Array(12 * nb); this.PB = new Float64Array(12 * nb); this.Pc = new Float64Array(12 * nb);
+    this.TA = 0; this.TB = 0; this.T = 0;
+    this.started = false;
+    this.p = new Float64Array(3 * n); this.vs = new Float64Array(3 * n);
+    this.M = new Float64Array(24);
+    this.grace = 0;
+    this.substeps = this.P.substeps;
+    this.adapt = true;
+    this.frames = 0; this.calm = 0; this.asleep = false; this.resets = 0;
+    this.trips = 0; this.tripTimes = []; this.failed = false; this.lastTrip = '';
+    this.st = { ms: 0, msEma: 0, minD: 9, inside: 0, deep: 0, maxEdge: 1, maxRel: 0, steps: 0 };
+    this.slow = 0; this.fast = 0;
+    // QA: hem particles (in the Hips frame, relative to the settled drape) and the Hips bone
+    this.hem = this.P.hem ?? null; this.hips = Math.max(0, names.indexOf('Hips'));
+    this.hemMean = new Float64Array(3); this.hemMax = 0;
+  }
+
+  _hemStats() {
+    const { hem, c, Pc, u0 } = this, x = c.x, o = 12 * this.hips, m = this.hemMean;
+    m.fill(0); this.hemMax = 0;
+    if (!hem?.length) return;
+    for (let q = 0; q < hem.length; q++) {
+      const i = 3 * hem[q], dx = x[i] - Pc[o + 3], dy = x[i + 1] - Pc[o + 7], dz = x[i + 2] - Pc[o + 11];
+      const lx = Pc[o] * dx + Pc[o + 4] * dy + Pc[o + 8] * dz - u0[i], ly = Pc[o + 1] * dx + Pc[o + 5] * dy + Pc[o + 9] * dz - u0[i + 1], lz = Pc[o + 2] * dx + Pc[o + 6] * dy + Pc[o + 10] * dz - u0[i + 2];
+      m[0] += lx; m[1] += ly; m[2] += lz;
+      this.hemMax = Math.max(this.hemMax, Math.sqrt(lx * lx + ly * ly + lz * lz));
+    }
+    for (let k = 0; k < 3; k++) m[k] /= hem.length;
+  }
+
+  /** Local (rest space) positions of every vertex at the current pose into out (Float32 3n). */
+  localize(out) {
+    const { c, SI, SW, Pc, M } = this, x = c.x;
+    for (let i = 0; i < this.n; i++) {
+      blend(Pc, SI, SW, 4 * i, 4, M, 0);
+      invert34(M, 0, M, 12);
+      xform(M, 12, x[3 * i], x[3 * i + 1], x[3 * i + 2], out, 3 * i);
+    }
+    return out;
+  }
+
+  /**
+   * Put the cloth at the settled rest drape on the rest pose (where it is exact) and simulate a
+   * short move to pose B (`frames` frames): start, recovery. The cloth is never placed onto a
+   * pose it was not simulated into (placing tangles it in the armpits and between the legs).
+   */
+  _dress(B, frames) {
+    this.resets++;
+    const { c } = this;
+    identityPose(this.nb, this.Pc);
+    for (let i = 0; i < 3 * this.n; i++) c.x[i] = this.u0[i];
+    c.p.set(c.x); c.v.fill(0);
+    this.car.update(this.Pc, true);
+    this.coll.setPose(this.Pc, true);
+    this.coll.discover(c.x, c.w);
+    this._blend(B, frames);
+  }
+
+  /** Simulate `frames` frames moving the body from the current pose to B (a jump: seek, switch while paused, tab woke up). */
+  _blend(B, frames) {
+    const dtF = 1 / this.P.fps;
+    this.PA.set(this.Pc); this.PB.set(B);
+    this.TA = 0; this.TB = frames * dtF; this.T = 0;
+    this.blending = true;
+    this.grace = frames + this.P.wd.grace;
+    for (let f = 0; f < frames; f++) this._frame(dtF);
+    this.blending = false;
+    this.PA.set(B); this.Pc.set(B);
+    this.calm = 0; this.asleep = false;
+  }
+
+  /**
+   * New pose at time T (s). teleport (or a detected jump): the body jumped; the cloth is simulated
+   * through a short blend from the old pose to the new one before time goes on. Returns the frames simulated.
+   */
+  pose(T, B, teleport = false) {
+    const P = this.P, dtF = 1 / P.fps;
+    if (!this.started || teleport || this._jump(B)) {
+      if (!this.started) this._dress(B, P.dressFrames); else { this.resets++; this._blend(B, P.blendFrames); }
+      this.TA = this.TB = this.T = T;
+      this.started = true;
+      return 0;
+    }
+    this.PA.set(this.PB); this.TA = this.TB;
+    this.PB.set(B); this.TB = T;
+    if (this.asleep && this._still()) { this.T = T; return 0; }
+    this.asleep = false;
+    if (T - this.T > P.maxCatchUp * dtF) this.T = T - P.maxCatchUp * dtF; // drop what cannot be caught up
+    let steps = 0;
+    const t0 = now();
+    while (this.T + dtF <= T + 1e-9) { this._frame(dtF); steps++; }
+    if (steps) this._account(now() - t0, steps);
+    return steps;
+  }
+
+  _jump(B) {
+    if (!this.started) return false;
+    let m = 0;
+    for (let b = 0; b < this.nb; b++) { const o = 12 * b + 3; m = Math.max(m, Math.abs(B[o] - this.PB[o]), Math.abs(B[o + 4] - this.PB[o + 4]), Math.abs(B[o + 8] - this.PB[o + 8])); }
+    return m > this.P.teleportCm;
+  }
+
+  _still() { for (let i = 0; i < this.PA.length; i++) if (Math.abs(this.PA[i] - this.PB[i]) > 1e-5) return false; return true; }
+
+  _frame(dtF) {
+    const S = this.substeps, dt = dtF / S, P = this.P;
+    for (let s = 0; s < S; s++) {
+      const t = this.T + ((s + 1) / S) * dtF;
+      const a = this.TB > this.TA ? Math.min(1, Math.max(0, (t - this.TA) / (this.TB - this.TA))) : 1;
+      lerpPose(this.PA, this.PB, a, this.Pc);
+      this.coll.setPose(this.Pc);
+      this.car.update(this.Pc);
+      if (s % P.discoverEvery === 0) this.coll.discover(this.c.x, this.c.w);
+      this._substep(dt);
+    }
+    this.T += dtF;
+    this.frames++;
+    if (this.inject === 'nan') { this.c.x[3 * (this.n >> 1) + 1] = NaN; this.inject = null; } // QA: watchdog test
+    syncWelded(this.c);
+    this._watch(dtF);
+  }
+
+  _substep(dt) {
+    const { c, p, vs, carId, P } = this, { x, v, w } = c, car = this.car, n = this.n;
+    const dt2 = dt * dt, kd = Math.max(0, 1 - P.damping * dt), ka = Math.max(0, 1 - P.air * dt), g = 981 * dt;
+    const M = car.M, Mpi = car.Mpi, q = this.M;
+    for (let i = 0; i < n; i++) {
+      const ix = 3 * i;
+      p[ix] = x[ix]; p[ix + 1] = x[ix + 1]; p[ix + 2] = x[ix + 2];
+      if (w[i] === 0) continue;
+      const o = 12 * carId[i];
+      xform(Mpi, o, x[ix], x[ix + 1], x[ix + 2], q, 0);
+      xform(M, o, q[0], q[1], q[2], q, 3);
+      const sx = (q[3] - x[ix]) / dt, sy = (q[4] - x[ix + 1]) / dt, sz = (q[5] - x[ix + 2]) / dt;
+      vs[ix] = sx; vs[ix + 1] = sy; vs[ix + 2] = sz;
+      v[ix + 1] -= g;
+      v[ix] = (sx + (v[ix] - sx) * kd) * ka; v[ix + 1] = (sy + (v[ix + 1] - sy) * kd) * ka; v[ix + 2] = (sz + (v[ix + 2] - sz) * kd) * ka;
+      x[ix] += v[ix] * dt; x[ix + 1] += v[ix + 1] * dt; x[ix + 2] += v[ix + 2] * dt;
+    }
+    solveDistances(x, w, c.edges, c.edgeRest, c.P.stretch, null, dt2);
+    solveDistances(x, w, c.bends, c.bendRest, 0, this.bendComp, dt2);
+    solveDistances(x, w, c.seamBends, c.seamBendRest, c.P.seamBend * P.bendScale, null, dt2);
+    this.self(c);
+    this.coll.project(x, p, w, P.thickness, P.staticFriction, dt);
+    const vmax = P.maxRelSpeed;
+    let rel = 0, relSum = 0;
+    for (let i = 0; i < n; i++) {
+      if (w[i] === 0) continue;
+      const ix = 3 * i;
+      v[ix] = (x[ix] - p[ix]) / dt; v[ix + 1] = (x[ix + 1] - p[ix + 1]) / dt; v[ix + 2] = (x[ix + 2] - p[ix + 2]) / dt;
+      const rx = v[ix] - vs[ix], ry = v[ix + 1] - vs[ix + 1], rz = v[ix + 2] - vs[ix + 2], r2 = rx * rx + ry * ry + rz * rz;
+      if (r2 > rel) rel = r2;
+      relSum += Math.sqrt(r2);
+      if (r2 > vmax * vmax) { const f = vmax / Math.sqrt(r2); v[ix] = vs[ix] + rx * f; v[ix + 1] = vs[ix + 1] + ry * f; v[ix + 2] = vs[ix + 2] + rz * f; }
+    }
+    this._rel = Math.sqrt(rel); this._relMean = relSum / n;
+    this.coll.friction(v, dt, P.friction);
+  }
+
+  /** Stats, sleep and the watchdog (after every frame). */
+  _watch(dtF) {
+    const { c, st, P } = this, wd = P.wd, x = c.x;
+    const m = this.coll.measure(x, c.w);
+    let deep = 0, bad = false;
+    const dm = this.coll.dmin;
+    for (let i = 0; i < this.n; i++) if (dm[i] < -wd.deepCm) deep++;
+    let maxEdge = 0, over = 0;
+    const E = c.edges, R = c.edgeRest;
+    for (let q = 0; q < E.length; q += 2) {
+      const a = 3 * E[q], b = 3 * E[q + 1];
+      const L = Math.sqrt((x[a] - x[b]) ** 2 + (x[a + 1] - x[b + 1]) ** 2 + (x[a + 2] - x[b + 2]) ** 2) / R[q >> 1];
+      if (L > maxEdge) { maxEdge = L; this.edgeAt = E[q]; }
+      if (L > wd.stretch) over++;
+      if (L !== L) bad = true;
+    }
+    st.minD = m.minD; st.inside = m.inside; st.deep = deep; st.maxEdge = maxEdge; st.over = over; st.maxRel = this._rel ?? 0;
+    let why = bad ? 'NaN' : over > wd.stretchCount || maxEdge > wd.blowup ? `stretch: ${over} edges > x${wd.stretch}, max x${maxEdge.toFixed(2)}` : deep > wd.deepCount ? `${deep} particles inside the body` : (this._relMean ?? 0) > wd.speed ? `mean speed ${this._relMean.toFixed(0)} cm/s` : '';
+    if (this.grace > 0) { this.grace--; if (!bad) why = ''; } // a teleport may start stretched / pinched: let it relax
+    if (why) return this._trip(why);
+    // sleep when the pose is still and the cloth has stopped moving relative to the body
+    this.calm = this._still() && st.maxRel < P.sleepSpeed ? this.calm + dtF : 0;
+    if (this.calm > P.sleepAfter) this.asleep = true;
+  }
+
+  _trip(why) {
+    const t = this.T, wd = this.P.wd;
+    this.trips++;
+    this.lastTrip = why;
+    this.tripTimes = this.tripTimes.filter((q) => t - q < wd.window);
+    this.tripTimes.push(t);
+    if (this.tripTimes.length >= wd.maxTrips) this.failed = true;
+    if (this.blending || this.failed) return; // the page falls back / restarts (stitched.js)
+    const T = this.T, B = Float64Array.from(this.PB);
+    this._dress(B, this.P.dressFrames); // re-dress from the settled drape at rest
+    this.TA = this.TB = this.T = T;
+  }
+
+  _account(ms, steps) {
+    const st = this.st, P = this.P;
+    st.ms = ms / steps; st.steps = steps;
+    st.msEma = st.msEma ? 0.9 * st.msEma + 0.1 * st.ms : st.ms;
+    if (!this.adapt) return;
+    const L = P.ladder, k = L.indexOf(this.substeps);
+    if (st.msEma > P.budgetMs) { if (++this.slow > 30 && k < L.length - 1) { this.substeps = L[k + 1]; this.slow = 0; st.msEma = 0; } } else this.slow = 0;
+    if (st.msEma < 0.45 * P.budgetMs) { if (++this.fast > 240 && k > 0) { this.substeps = L[k - 1]; this.fast = 0; } } else this.fast = 0;
+  }
+
+  /** Numbers for the page (QA). */
+  stats() {
+    const st = this.st;
+    this._hemStats();
+    return { simMs: st.ms, simMsEma: st.msEma, substeps: this.substeps, steps: st.steps, maxPenetrationCm: Math.max(0, -st.minD), minDistCm: st.minD,
+      inside: st.inside, deep: st.deep, maxEdgeStretch: st.maxEdge - 1, maxEdgeAt: this.edgeAt, edgesOver: st.over, maxRelSpeed: st.maxRel, meanRelSpeed: this._relMean ?? 0, trips: this.trips, lastTrip: this.lastTrip,
+      failed: this.failed, asleep: this.asleep, frames: this.frames, T: this.T, hemMean: Array.from(this.hemMean), hemMax: this.hemMax };
+  }
+}
+
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());

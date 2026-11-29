@@ -9,7 +9,7 @@ import { clipName } from './animation.js';
 const FOOT_Y = 0.12; // m: vertices below this height in the Basis rest mesh count as foot
 const _v = new THREE.Vector3();
 
-export function createQa({ animator, mannequin, jiggle, armFit, clearance, armFitConfig, render, refresh, sync }) {
+export function createQa({ animator, mannequin, jiggle, armFit, clearance, armFitConfig, render, refresh, sync, onSeek }) {
   const feet = new WeakMap(); // mesh -> foot vertex indices
   const footIdx = (mesh) => {
     if (!feet.has(mesh)) {
@@ -48,7 +48,7 @@ export function createQa({ animator, mannequin, jiggle, armFit, clearance, armFi
     play() { animator.setPlaying(true); refresh(); },
     pause() { animator.setPlaying(false); refresh(); },
     /** Jump to clip `id` (type like 'walk' or full name like 'walk_male'; null = rest) at `time` s and pause. */
-    seek(id, time = 0) { animator.seek(id, time); jiggle?.reset(); refresh(); return lowestFootCm(); },
+    seek(id, time = 0) { animator.seek(id, time); jiggle?.reset(); onSeek?.(); refresh(); return lowestFootCm(); },
     lowestFootCm,
     /** Lowest foot vertex over `steps` evenly spaced times of a clip type / name (cm); leaves it paused at 0. */
     sweep(id, steps = 30) {

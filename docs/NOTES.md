@@ -540,3 +540,113 @@ hem and a small fold-over at the front of the sleeve cap on narrow shoulders. Se
 1-4 mm and then snapped (not < 1 mm before the weld on real bodies; 0 after). In clips the cloth
 is skinned, not simulated: the hem rides with the thighs in walk / run (splits a little), no
 swing. No full triangle-level self-collision (particle repulsion only).
+
+## Cloth simulation during animation (round 10, WP21)
+Step 3 of pattern-and-stitch. In Stitched mode the settled drape keeps being simulated while a clip
+plays ("Cloth motion: Live", default); "Off (follow body)" is the WP20 skinned stopgap and the
+fallback. New modules (`src/cloth/`): `clusters.js` (skin-weight clusters, pose blend / inverse /
+interpolation), `partSdf.js` (per-part rest-space grid), `collider.js` (animated-body collision),
+`live.js` (LiveSim: time stepping, damping, watchdog), `liveFit.js` (live strain + skin cover),
+`skinWeights.js` (cloth skin weights, shared by renderer and simulation), `liveClient.js` (main
+thread: bone matrices, pose protocol, display), `liveQa.js` (QA). Tests: `node test/live.test.mjs`
+(helper `test/lib/pose.mjs`: FK of the real skeleton -> skinning matrices in cm).
+
+**Collider.** The morphed rest mesh (the WP20 collision triangles: torso, arms, upper legs, neck)
+is split by skin weight into 7 overlapping parts: torso (Hips..Head + both Shoulder bones), upper
+arm L / R, forearm + hand L / R, upper leg L / R (a triangle belongs to a part if one vertex has
+>= 0.3 weight on it). Each part: a 0.5 cm narrow-band SDF in rest space (band 1.5 cm) built like
+sdf.js, plus (a) a cluster id per cell (skin cluster of the closest vertex, grown 4 cm past the
+band), (b) every open boundary loop of the part capped with a fan whose cells are invalid (NaN) so
+the inside does not leak out of the cut, (c) the inside extended 10 cells (to -6.5 cm) for a usable
+gradient when a particle got deep, (d) an ownership pass against the drape's whole-body SDF: outside
+the body a part is clamped to at least the body distance, and a value is dropped (NaN) where the
+part is not within 0.4 cm of being the nearest surface (removes leaks past the rims and steep seams
+between parts; without it the torso grid read -6 cm on the buttocks and the cloth exploded at rest).
+Skin clusters: every body vertex's weights (fingers -> hand, feet -> shin) cut to 3 bones and
+quantised to 1/16 -> 453 clusters on the default female (1/32 and 1/64 gave no measurable gain).
+Build ~0.55-0.75 s in the worker, cached per body (two bodies), reused for size changes.
+Query of a posed point x for part k: start with the rigid inverse of the part bone whose posed
+capsule is nearest (capsule = head -> next head, radius over its dominant vertices; parts further
+than 4 cm skipped), look up the cluster at that rest point, map x with that cluster's inverse
+blended matrix, repeat until the cluster is stable or the point moves < 2 mm (<= 5 hops): the fixed
+point of LBS(r) = x, i.e. the skinned surface exactly as rendered (minus soft motion), also across
+the blended joints. Discovery (which part / cluster each particle is near, up to 3) runs at substeps
+0 and 8; the projection per substep is one 3x4 transform + one trilinear sample (value + gradient).
+The posed normal / distance use the inverse-transpose of the blended matrix (distance / |gradient|):
+blend skinning stretches space near a bent joint, and the rest distance left skin specks at a
+raised shoulder. Push-out to 0.45 cm (the rest drape uses 0.3: 2 cm triangles must clear a curved,
+skinned surface). Position friction (mu 0.45 x depth) and velocity friction are relative to the
+surface's own motion (cluster matrix now vs previous substep), so the body carries the shirt; no
+restitution (a push-out never throws cloth off). Pinches (two parts pushing in opposite directions,
+dot < -0.2): between an arm and the torso the particle's own part wins (sleeve -> its upper arm, body
+pieces -> torso; squeezing the sleeve out of the arm-torso gap let the arm pierce it); elsewhere
+(crotch, buttock crease, elbow) the particle is pushed along the bisector of the two normals.
+
+**Time stepping** (`live.js`, LIVE). Fixed 1/60 s frames, 12 substeps (ladder 12 / 10 / 8 / 6 when
+a frame costs more than 9 ms for 30 frames; back up after 4 s under 4 ms), one XPBD pass per
+substep with the WP20 constraints (stretch, bend, rib / hem stiffening, seam bend), self-collision
+every 3rd substep. Bones are interpolated per substep between the last two poses (rotations
+lerped + Gram-Schmidt). Damping: 1.5 /s relative to the particle's carrier (its skin weights with
+the legs moved to the hips: the hem is not dragged by the thighs) + 0.15 /s absolute air drag;
+relative speed clamped to 5 m/s. Catch-up at most 3 frames per pose message (older time dropped).
+Sleep when the pose is still and the cloth moves < 0.8 cm/s relative for 0.8 s.
+Start: the cloth is put at the settled drape on the REST pose (where it is exact) and simulated for
+30 frames to the first pose. A pose jump (QA seek, clip switch while paused, tab woke up after
+> 0.25 s, any bone moving > 15 cm between poses) is simulated through a 15-frame blend from the
+old pose to the new one; placing the cloth onto a pose it was not simulated into (first try)
+tangled it in the armpits and between the legs and later tripped the watchdog.
+
+**Pose protocol** (`liveClient.js`, worker.js). Per displayed frame after the body is posed: 52
+skinning matrices (bindMatrixInverse x bone.matrixWorld x boneInverse x bindMatrix, row-major 3x4,
+translation x k = 100 * scale -> cm) + a monotonic time T (+= frame dt, capped 0.1 s) in a pooled
+Float32Array, transferred; at most one message in flight (the newest pose waits; the worker
+interpolates between whatever poses it gets). Reply: the cloth in the body's REST space (inverse of
+each vertex's render skin matrix at the simulated pose, pooled buffer), stats, and every 6 frames
+the live strain / clearance / skin cover. The cloth mesh is a SkinnedMesh with the body's weights
+(unified per weld group so seams never split), so it is drawn on the CURRENT pose: the simulation
+being a frame behind only delays the secondary motion, never the cloth's attachment to the body.
+Display interpolates the rest-space frames at T - 1/60 s. Skin cover (hidden skin) is evaluated in
+the posed space (body candidates skinned in the worker); in rest space it opened see-through holes
+at a raised arm's armpit.
+
+**Re-drape during playback.** A size / slider / sex change stops the simulation; if the body is
+posed and it is the same body mesh, the old cloth stays on (following the body) and the new drape
+is computed at rest without showing the sewing; when it settles, the live simulation dresses it
+from the rest pose into the current pose (30 frames).
+
+**Watchdog** (end of every frame): NaN; more than 60 edges stretched > x2 or one edge > x8; more
+than 25 particles deeper than 2.5 cm; mean relative speed > 6 m/s. Grace for 20 frames after a
+start / jump. On a trip the cloth is re-dressed from the settled drape (rest pose -> current pose,
+30 frames); 3 trips within 8 s -> failed: the page falls back to follow-body, shows "Cloth motion
+paused (...): ... restarts in a moment" and restarts Live after 1.5 s (at most 3 times a minute,
+then it stays off until Live is clicked or the garment is re-draped). Ordinary use measured with the
+deterministic QA driver (below): no trips in any clip, both default bodies, M and recommended sizes,
+pause / resume, paused switch, tab wake, soft motion on/off, Shell <-> Stitched, size / slider /
+sex change while playing (see PLAN round 10 status for the numbers). Thresholds were raised after
+a user report ("stretch x1.88"): single edges pinched in an armpit / elbow crease reach x4-5 for a
+frame and recover by themselves.
+
+**QA.** `mycloset.stitched.setMotion('live'|'off')`; `mycloset.stitched.live`: `stats` (simMs,
+simMsEma, substeps, maxPenetrationCm, inside, deep, maxEdgeStretch / maxEdgeAt, edgesOver,
+maxRelSpeed, meanRelSpeed, trips, lastTrip, failed, asleep, hemMean / hemMax), `info` (collider
+parts, clusters, build ms), `fit` (live max / mean strain), `run(clip, from, frames, { onFrame })`
+(poses the clip by seek frame by frame, one simulation step per frame, awaits the worker:
+deterministic), `play(seconds, { events })` (the app's own frame at a fixed dt: cross-fades,
+re-drapes, size changes, one step per frame), `config({ adapt, substeps, thickness, inject: 'nan' })`.
+The desktop browser pane throttles requestAnimationFrame when hidden (dt > 0.25 s every frame ->
+every frame a teleport), so real-time playback cannot be judged there; use run() / play().
+
+**Numbers** (this machine, browser worker, 12 substeps): default female M 2,330 particles 9.4-10.3
+ms per 1/60 s frame; male XL 2,756 particles 11.4-12.3 ms; node (one thread) 9.6 ms for 2,330.
+Collider build 0.55-0.75 s; main thread per frame: 52 matrix products + interpolation + normals
+(~0.5 ms).
+
+**Limits** (honest, see the round 10 contact sheets): a long hem catches between the thighs (small
+notch at the crotch in walk / run) and under the buttocks in the run (dark horizontal fold);
+pinched edges at the armpits / sleeve hems on the male in run / dance / arm raise (single edges x4-5,
+smoothed strain up to ~150 % locally for a frame); the front armpit crumples into a sharp 2 cm fold
+when an arm is raised forward; loose sizes keep a pinched fold at the back armhole; the arm skin
+can show through under a raised arm where the torso wins a pinch (hidden by the arm mostly); soft
+motion is display-only (the cloth gets the body's jiggle offsets in the shader, the simulation
+collides with the unjiggled body); the 2 cm mesh limits fold detail; no real-time judgement in the
+hidden browser pane (frame pacing on a visible page not measured here).

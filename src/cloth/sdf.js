@@ -6,7 +6,7 @@
 // Queries: trilinear distance and a central-difference gradient (unit outward normal).
 
 /** Closest point on triangle (a, b, c) to p (Ericson): returns barycentric weights [u, v, w] in out. */
-function closest(px, py, pz, P, ia, ib, ic, out) {
+export function closest(px, py, pz, P, ia, ib, ic, out) {
   const ax = P[ia], ay = P[ia + 1], az = P[ia + 2];
   const abx = P[ib] - ax, aby = P[ib + 1] - ay, abz = P[ib + 2] - az;
   const acx = P[ic] - ax, acy = P[ic + 1] - ay, acz = P[ic + 2] - az;

@@ -91,7 +91,7 @@ export function buildCloth(G, X, opt = {}) {
 }
 
 /** Distance constraints (XPBD, lambda = 0 each substep). */
-function solveDistances(x, w, idx, rest, comp, compArr, dt2) {
+export function solveDistances(x, w, idx, rest, comp, compArr, dt2) {
   for (let k = 0, q = 0; q < idx.length; k++, q += 2) {
     const a = idx[q], b = idx[q + 1];
     const wa = w[a], wb = w[b], ws = wa + wb;
