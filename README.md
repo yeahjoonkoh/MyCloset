@@ -26,6 +26,11 @@ Tests:
 for t in solver skeleton spring garment pattern cloth; do node test/$t.test.mjs; done
 ```
 
+## Live site
+
+Every push to `main` builds the viewer and publishes it to GitHub Pages
+(`.github/workflows/pages.yml`): https://yeahjoonkoh.github.io/MyCloset/
+
 ## Layout
 
 | Path | What |
