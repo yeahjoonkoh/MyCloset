@@ -1190,3 +1190,10 @@ never the simulation in progress.**
   fleece, +65 g with a lined hood. Shown in the Fit tab. New test `test/hoodie.test.mjs`; all 8
   suites pass. Colour (melange grey) and fabric weight are assumptions (the shop page is not
   reachable from the session).
+- 2026-11-29 (user: "when draping, make the character go back to still, or else it glitches out"):
+  while a drape is prepared (the fitting veil is up) the avatar is put in the rest pose at once (no
+  fade; the live cloth teleports) and the clip that was playing resumes with its normal fade when
+  the shirt is revealed (a clip picked meanwhile is queued). The drape therefore never runs under a
+  moving body (no "keep the old cloth on the moving body" path, no post-drape hold). Checked in the
+  page: walk playing -> try-on / size change: clip weight 0 during the drape, walk fades back in
+  after the reveal, 0 live restarts, console clean.

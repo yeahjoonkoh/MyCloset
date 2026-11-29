@@ -108,11 +108,42 @@ function syncVeil() {
   }
   const show = Boolean(stitched?.pending) && flow.stage === 'shop';
   flow.veil = show;
+  holdStill(show);
   const it = flow.worn;
   const settling = show && !stitched.job && !stitched.timer;
   panel.setVeil({ show, title: it ? `Fitting your ${it.name}` : 'Fitting your shirt',
     sub: settling ? `Size ${garment?.size ?? ''} · settling the fabric on your moving body` : `Size ${garment?.size ?? ''} · sewing the pattern and draping it on your body`,
     progress: settling ? 1 : stitched?.job ? drapeProgress(stitched.status) : 0 });
+}
+
+/**
+ * While a drape is prepared the avatar stands still (rest pose, no fade): the drape is sewn at rest,
+ * and a moving body under it made the reveal glitch. The clip that was playing (or one picked
+ * meanwhile) resumes when the shirt is shown.
+ */
+function holdStill(draping) {
+  if (!animator) return;
+  if (draping && !flow.draping) {
+    flow.draping = true;
+    flow.resumeClip = animator.selected;
+    if (animator.selected) {
+      jiggle.skip();
+      animator.select(null, { fade: 0 });
+      stitched?.live.teleport();
+    }
+    showAnim();
+  } else if (!draping && flow.draping) {
+    flow.draping = false;
+    const c = flow.resumeClip;
+    flow.resumeClip = null;
+    if (c) animator.select(c);
+    showAnim();
+  }
+}
+
+/** The playbar shows the clip that will play (the queued one while draping). */
+function showAnim() {
+  if (animator) panel.setAnimation({ clip: clipType(flow.draping ? flow.resumeClip : animator.selected), playing: animator.playing });
 }
 
 /** Shirt on only when an item is worn, the user has it on, and the Body tab is not open. */
@@ -211,7 +242,11 @@ const panel = createPanel({ panel: panelEl, viewport }, {
   onRevert: (id) => { state.manual.delete(id); update(); },
   onReestimate: () => { state.manual.clear(); update(); },
   onReset: () => { resetInputs(); update(); frame(state.heightCm / 100); },
-  onClip: (id) => { if (!animator?.playing) { jiggle.skip(); stitched?.live.teleport(); } animator?.select(id); syncAnim(); },
+  onClip: (id) => {
+    if (flow.draping) { flow.resumeClip = id; showAnim(); return; } // queued: plays when the shirt is shown
+    if (!animator?.playing) { jiggle.skip(); stitched?.live.teleport(); }
+    animator?.select(id); syncAnim();
+  },
   onPlay: () => { animator?.setPlaying(!animator.playing); syncAnim(); },
   onSoft: (on) => { jiggle.setEnabled(on); panel.setSoft(jiggle.enabled); },
   onTab: (id) => goTab(id),
@@ -239,7 +274,7 @@ panel.setDev(flow.dev);
 panel.setTab('body');
 
 function syncAnim() {
-  if (animator) panel.setAnimation({ clip: clipType(animator.selected), playing: animator.playing });
+  showAnim();
   syncStitched();
 }
 
