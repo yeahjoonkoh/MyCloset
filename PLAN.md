@@ -1085,3 +1085,12 @@ Defects to remove, in priority order (see the WP21 review entry above):
 5. **Soft motion**: the cloth should react to (or at least stay outside) the body's jiggle.
 Keep idle and walk at least as good as now; keep performance (≤ ~12 ms/frame for M); 0 watchdog
 trips in ordinary use; all tests passing. Leave changes uncommitted.
+- 2026-11-29: WP22 was interrupted (session ended) and left uncommitted, unreviewed edits. The user
+  found the shirt "like the shell": the fix pass had replaced bending with an isometric model whose
+  rest shape is the settled drape, added per-substep velocity smoothing, 4× settle damping and
+  render-side subdivision — hem movement in walk on female M fell from 10.0 cm to 4.8 cm. User:
+  "revert — the main goal is realism not looking good". All WP22 working-tree changes reverted to
+  commit `5c00fe3` (tests ALL PASS). **Standing principle for cloth work: physical realism first;
+  never trade real behaviour (free folding, swing, wrinkles) for a cleaner look. Fix defects by
+  making the physics more correct (collision, resolution, material parameters), not by damping,
+  shape-holding or smoothing that hides them.**
