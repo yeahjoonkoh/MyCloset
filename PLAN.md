@@ -1197,3 +1197,9 @@ never the simulation in progress.**
   moving body (no "keep the old cloth on the moving body" path, no post-drape hold). Checked in the
   page: walk playing -> try-on / size change: clip weight 0 during the drape, walk fades back in
   after the reveal, 0 live restarts, console clean.
+- 2026-11-29 (user: "toggling Wear off and on, the physics disappears and it's just the shell"):
+  taking the shirt off paused the live simulation, and putting it back on (same drape key: no
+  re-drape) never restarted it, so the settled drape rode on the skinning (also after the Body
+  tab). `Stitched.update()` now restarts the live simulation for the same drape (hidden until
+  dressed while a clip plays). Checked in the page: still and walk, Wear off / on and Body tab and
+  back -> "Cloth simulated live" again, 0 restarts, console clean.

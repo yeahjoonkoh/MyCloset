@@ -121,7 +121,16 @@ export class Stitched {
     if (!g.on || !p?.fit || !g.lastBody) { if (this.live.active) this._pause(); return; }
     if (p.fit !== this.lastFit) { this.lastFit = p.fit; this.bodyKey++; }
     const key = `${this.bodyKey}|${g.data.id}|${g.size}|${this.hd ? 1 : 2}`;
-    if (key === this.key) return;
+    if (key === this.key) {
+      // same drape (e.g. the shirt was taken off and put on again): simulate it again. While a clip
+      // plays the shirt stays hidden until the simulation has dressed it onto the moving body.
+      if (!this.live.active && this.settled && !this.job && !this.timer) {
+        if (this.posed() && !this.showSewing) { this.holdFrom = performance.now(); this.liveReadyAt = null; }
+        this._syncLive();
+        this.onChange();
+      }
+      return;
+    }
     this.key = key;
     clearTimeout(this.timer);
     const first = !this.settled && !this.job;
