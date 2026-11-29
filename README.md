@@ -1,0 +1,46 @@
+# MyCloset — parametric mannequin and true-to-size clothing
+
+A browser viewer with a female and a male 3D mannequin whose body is estimated from height, weight
+and sex, can be edited with one slider per body measurement (in centimetres), plays animation clips,
+and wears a t-shirt that is drafted as a 2D sewing pattern from a size chart, sewn and draped on the
+body by cloth simulation, with a fit map.
+
+`PLAN.md` is the project's specification and dated status log. `docs/NOTES.md`, `docs/ESTIMATOR.md`
+and `blender/README.md` hold the technical notes.
+
+## Run
+
+The viewer is plain ES modules with Three.js and Vite.
+
+```bash
+npm install
+node node_modules/vite/bin/vite.js
+```
+
+Then open http://127.0.0.1:5173/. (On a path that contains a `:` character `npx` and `npm run` do
+not work, which is why Vite is started with `node` directly. The first start can take 30–90 s.)
+
+Tests:
+
+```bash
+for t in solver skeleton spring garment pattern cloth; do node test/$t.test.mjs; done
+```
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/` | viewer: body solver, skeleton, animation, soft motion, garment fit, pattern drafting, `src/cloth/` simulation |
+| `public/mannequin/` | built bodies (`female.glb`, `male.glb`), `bodies.json`, `estimator.json`, animation clips |
+| `public/garments/tshirt.json` | size chart and pattern parameters |
+| `blender/` | headless Blender 5.3 + MPFB2 build of the bodies (`build_bodies.py`) and clips (`build_animations.py`) |
+| `tools/fit_estimator.py` | fits the height/weight estimator on ANSUR II (`data/ansur/`) |
+| `test/` | node tests |
+
+Not in the repository: `data/mixamo/*.fbx` (animation sources downloaded from Mixamo by the user;
+see `data/mixamo/README.md`) and `docs/review/` (review renders).
+
+## Credits
+
+See `CREDITS.md`: MakeHuman / MPFB2 base mesh and targets (CC0), ANSUR II anthropometric data
+(public domain), animations from Adobe Mixamo.

@@ -1,0 +1,317 @@
+// T-shirt geometry from the cloth solve (PLAN.md section 15, WP17). Pure arrays, no three.js.
+// Two pieces share one cloth function, so they meet without a visible seam:
+// - shell: the body's own vertices from the neck to 4 cm below the armpit and the upper arms (same
+//   vertex ids -> same skin weights / soft-motion weights); each vertex is moved onto the torso
+//   cloth (radially about the torso axis), the sleeve cloth (radially about the upper-arm axis) or,
+//   where the surface faces up (shoulder tops), along its normal by the clearance; blended by
+//   armness and the surface direction. Edges (neckline, sleeve hems, the cut 2 cm below the
+//   overlap) are per-vertex distance fields, discarded in the fragment shader.
+// - tube: a regular (angle x row) grid of the lower torso from 2 cm above that cut down to the
+//   true hem, plus a turned-up hem; skin and soft-motion weights interpolated from the nearest
+//   outer body vertices. A grid can hang below the crotch (long sizes) where the body has no surface.
+
+import { prepareShape, smoothField, gridAt, torsoHull, torsoCloth, hemLevels, sleeveHull, sleeveCloth, armGirthAt, NT, NS } from './garmentShape.js';
+import { buildTube, polarNormal, TUBE_ROWS } from './garmentTube.js';
+import { fitIndex, regionThresholds, regionFit, sizeSpec } from './garmentFit.js';
+
+export { prepareShape, TUBE_ROWS };
+const sstep = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** Size-independent landmarks of the current body (model units): neck, shoulder top, armpit, arm axes, crotch. */
+export function bodyLandmarks(S, rest, heads, scale) {
+  const u = 0.01 / scale;
+  const n = S.n;
+  const nh = heads.Neck;
+  let zmin = Infinity, zmax = -Infinity, half = 0;
+  for (let i = 0; i < n; i++) {
+    const y = rest[3 * i + 1];
+    const z = rest[3 * i + 2], x = Math.abs(rest[3 * i]);
+    // neck centre from the midline just below the neck joint (no chin there); width just above it
+    if (S.head[i] < 0.3 && x < 1.5 * u && y > nh[1] - 2.5 * u && y < nh[1] - 0.5 * u) { zmin = Math.min(zmin, z); zmax = Math.max(zmax, z); }
+    if (S.neck[i] > 0.5 && S.head[i] < 0.3 && y > nh[1] && y < nh[1] + 2 * u) half = Math.max(half, x);
+  }
+  const zn = Number.isFinite(zmin) ? 0.5 * (zmin + zmax) : nh[2];
+  // shoulder top profile (left side; the body is symmetric): highest point per 0.5 cm column
+  const ac = S.acromion.map((i) => [rest[3 * i], rest[3 * i + 1], rest[3 * i + 2]]);
+  // Shoulder point for the garment: the MakeHuman acromion landmark sits ~2 cm inside the lateral
+  // edge, so the body's shoulder width is measured to 1.5 cm outside the shoulder joint instead.
+  const acX = heads.LeftArm[0] + 1.5 * u, acZ = 0.5 * (ac[0][2] + ac[1][2]);
+  const step = 0.5 * u, ncol = Math.ceil((acX + 30 * u) / step);
+  const top = new Float64Array(ncol).fill(-Infinity);
+  const yMinTop = heads.LeftArm[1] - 25 * u;
+  for (let i = 0; i < n; i++) {
+    const x = Math.abs(rest[3 * i]), z = rest[3 * i + 2], y = rest[3 * i + 1];
+    if (S.head[i] > 0.3 || Math.abs(z - acZ) > 4 * u || y < yMinTop) continue;
+    // each vertex counts for the columns within 1 cm (the mesh is ~1 cm coarse)
+    for (let c = Math.max(0, Math.floor((x - u) / step)); c <= Math.min(ncol - 1, Math.floor((x + u) / step)); c++) top[c] = Math.max(top[c], y);
+  }
+  for (let c = 0; c < ncol; c++) if (!Number.isFinite(top[c])) top[c] = c ? top[c - 1] : nh[1];
+  for (let p = 0; p < 3; p++) for (let c = 1; c < ncol - 1; c++) top[c] = 0.25 * top[c - 1] + 0.5 * top[c] + 0.25 * top[c + 1];
+  // armpit: lowest point of the arm / torso blend ring (left side, mirrored)
+  let apY = Infinity, apP = null;
+  for (let i = 0; i < n; i++) {
+    const a = S.aL[i], y = rest[3 * i + 1];
+    if (rest[3 * i] > 0 && a > 0.35 && a < 0.65 && y > heads.Hips[1] && y < apY) { apY = y; apP = [rest[3 * i], y, rest[3 * i + 2]]; }
+  }
+  const arm = [heads.LeftArm, heads.RightArm];
+  const armLen = [], armDir = [[heads.LeftForeArm, heads.LeftArm], [heads.RightForeArm, heads.RightArm]].map(([e, a]) => {
+    const d = [e[0] - a[0], e[1] - a[1], e[2] - a[2]], l = Math.hypot(...d);
+    armLen.push(l);
+    return d.map((x) => x / l);
+  });
+  const sArmpit = [0, 1].map((s) => { const p = mirror(apP, s); return dot([p[0] - arm[s][0], p[1] - arm[s][1], p[2] - arm[s][2]], armDir[s]); });
+  return { u, zn, neckHalf: half, neckY: nh[1], top, step, acX, acZ, apY, arm, armDir, armLen, sArmpit,
+    crotch: rest[3 * S.crotch + 1], zc: heads.Spine[2], hipsY: heads.Hips[1], yCut: apY - 4 * u };
+}
+
+const mirror = (p, side) => (side ? [-p[0], p[1], p[2]] : p);
+
+/** Size-dependent landmarks: neckline (HPS, front / back drop), shoulder seam, sleeve start. */
+export function sizeLandmarks(S, rest, B, spec) {
+  const { u, zn, neckHalf: half, top, step, acX, acZ, arm, armDir } = B;
+  const n = S.n;
+  const neckA = Math.max(0.5 * spec.neckWidth * u, half + 1 * u);
+  let hpsY = -Infinity, hpsZ = zn;
+  for (let i = 0; i < n; i++) {
+    if (S.head[i] > 0.3 || S.aL[i] > 0.3 || S.aR[i] > 0.3) continue;
+    const x = rest[3 * i], y = rest[3 * i + 1], z = rest[3 * i + 2];
+    if (Math.abs(Math.abs(x) - neckA) < 1.2 * u && Math.abs(z - zn) < 5 * u && y > arm[0][1] && y > hpsY) { hpsY = y; hpsZ = z; }
+  }
+  if (!Number.isFinite(hpsY)) hpsY = B.neckY;
+  // front / back neck points on the midline at the drops below the HPS
+  let bf = 0, bb = 0;
+  const yf = hpsY - spec.neckDropFront * u, yb = hpsY - spec.neckDropBack * u;
+  for (let i = 0; i < n; i++) {
+    const x = rest[3 * i], y = rest[3 * i + 1], z = rest[3 * i + 2];
+    if (Math.abs(x) > 1.5 * u || S.head[i] > 0.5) continue;
+    if (z > zn && Math.abs(y - yf) < 1 * u) bf = Math.max(bf, z - zn);
+    if (z < zn && Math.abs(y - yb) < 1 * u) bb = Math.max(bb, zn - z);
+  }
+  bf = Math.max(bf, neckA * 0.9); bb = Math.max(bb, half + 0.5 * u);
+  // seam where half the shoulder width ends along the shoulder top (flat across the neck)
+  let Ls = 0, seamX = null, seamY = null, Lac = null;
+  const half2 = 0.5 * spec.shoulder * u, ncol = top.length;
+  for (let c = 1; c < ncol; c++) {
+    const ya = Math.min(top[c - 1], hpsY), yb2 = Math.min(top[c], hpsY);
+    const d = Math.hypot(step, yb2 - ya);
+    if (Lac === null && c * step >= acX) Lac = Ls + d * ((acX - (c - 1) * step) / step);
+    if (seamX === null && Ls + d >= half2) { const t = (half2 - Ls) / d; seamX = (c - 1 + t) * step; seamY = lerp(ya, yb2, t); }
+    Ls += d;
+  }
+  if (seamX === null) { seamX = ncol * step; seamY = Math.min(top[ncol - 1], hpsY); }
+  const seam = [0, 1].map((s) => mirror([seamX, seamY, acZ], s));
+  const sSeam = [0, 1].map((s) => dot([seam[s][0] - arm[s][0], seam[s][1] - arm[s][1], seam[s][2] - arm[s][2]], armDir[s]));
+  return { ...B, neckA, hpsY, hpsZ, bf, bb, dropF: spec.neckDropFront, dropB: spec.neckDropBack, seam, sSeam, shoulderBodyCm: 2 * (Lac ?? Ls) / u };
+}
+
+/** Everything about the current body that does not depend on the size (recomputed per solve). */
+export function prepareBodyFit(S, { rest, heads, scale }) {
+  const B = bodyLandmarks(S, rest, heads, scale);
+  const Th = torsoHull(S, rest, B);
+  const Sh = [0, 1].map((s) => sleeveHull(S, rest, B, s));
+  return { B, Th, Sh, bodyGrid: { ...Th, R: Th.hull } };
+}
+
+const garmentLevels = (garment, id) => ({ chest: garment.levels.chestBelowHps[id], waist: garment.levels.waistBelowHps[id] });
+
+/**
+ * Fit numbers for every size of the garment on the current body: lengths along the body outline
+ * from the HPS (front / back), girths from the band hulls (hem) and the solver (chest = bust,
+ * waist), shoulder path, arm girth at the sleeve end. Returns { sizeId: { regions, body, spec } }.
+ */
+export function fitSizes(S, F, inp) {
+  const { garment, rest } = inp;
+  const out = {};
+  for (const s of garment.sizes) {
+    const spec = { ...sizeSpec(garment, s.id), id: s.id };
+    const L = sizeLandmarks(S, rest, F.B, spec);
+    const H = hemLevels(F.bodyGrid, L, spec, garment, garmentLevels(garment, s.id));
+    const u = L.u;
+    const kOf = (y) => Math.min(F.Th.nb - 1, Math.max(0, Math.round((y - F.Th.y0) / F.Th.dh)));
+    const sEnd = [0, 1].map((side) => L.sSeam[side] + spec.sleeve * u);
+    const body = {
+      chest: inp.bodyChestCm, waist: inp.bodyWaistCm, hem: F.Th.perim[kOf(H.yHem)] / u, shoulder: L.shoulderBodyCm,
+      sleeve: 0.5 * (armGirthAt(F.Sh[0], sEnd[0], u) + armGirthAt(F.Sh[1], sEnd[1], u)), lengthIdeal: H.lengthIdeal,
+    };
+    out[s.id] = { regions: regionFit(garment, spec, body), body, spec,
+      hemAboveCrotchCm: (H.yHem - L.crotch) / u, hemFrontBackCm: (H.hemFront - H.hemBack) / u };
+  }
+  return out;
+}
+
+/**
+ * Neckline distance (cm, > 0 inside the garment). The neckline runs through the HPS on both sides
+ * and the front / back neck points at the drops below it.
+ */
+function neckDist(L, x, y, z) {
+  const dz = z - L.zn, rho = Math.hypot(x, dz) || 1e-9;
+  const front = dz > 0, p = front ? 2.0 : 3;
+  const ex = Math.abs(x / rho / L.neckA), ez = Math.abs(dz / rho / (front ? L.bf : L.bb));
+  const R = (ex ** p + ez ** p) ** (-1 / p);
+  const c = Math.abs(dz) / rho; // 1 on the front / back midline, 0 at the sides
+  // elliptical in x as seen from the front / back (a round crew neck, not a flat-bottomed square)
+  const drop = (front ? L.dropF : L.dropB) * Math.sqrt(Math.max(0, 1 - (x / (1.05 * L.neckA)) ** 2)) * c * c * (3 - 2 * c);
+  const yLine = L.hpsY - drop * L.u;
+  // Two signed distances blended by direction: towards the front / back midline the height of the
+  // neckline (the surface is near vertical there and the horizontal distance barely changes; a
+  // superellipse would cut a V into the sloped chest), towards the sides the superellipse (the
+  // shoulder top is level, where a height criterion would wander).
+  const w = c * c * (3 - 2 * c);
+  const d = (1 - w) * (rho - R) + w * (yLine - y);
+  return Math.min(d / L.u, (L.hpsY + 4 * L.u - y) / L.u);
+}
+
+/** Front / back hem blend: 1 at the front, 0 at the back. */
+export const frontWeight = (cosTheta) => sstep(cosTheta, -0.9, 0.9);
+
+/**
+ * Full shirt for one body and size. inputs: { rest, normals, heads, scale, size, garment, jiggleW,
+ * jiggleArm, skinIndex, skinWeight }. Returns arrays for the shell (full body vertex count; the
+ * caller copies its subset), the tube, the body cover field, the dressed rest positions (body with
+ * the cloth substituted where covered, for the arm-hang fit) and the numbers behind the fit.
+ */
+export function computeShirt(S, F, inp) {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const { rest, normals, garment } = inp;
+  const spec = { ...sizeSpec(garment, inp.size), id: inp.size };
+  const cfg = garment.shape;
+  const L = sizeLandmarks(S, rest, F.B, spec);
+  const u = L.u, m = cfg.clearance * u;
+  const lv = garmentLevels(garment, spec.id);
+  // levels from the body outline first, then once more along the cloth itself (true length)
+  let H = hemLevels(F.bodyGrid, L, spec, garment, lv);
+  let T = torsoCloth(F.Th, L, spec, cfg, H);
+  H = hemLevels(T, L, spec, garment, lv);
+  T = torsoCloth(F.Th, L, spec, cfg, H);
+  H = hemLevels(T, L, spec, garment, lv);
+  const SL = [0, 1].map((s) => sleeveCloth(F.Sh[s], L, spec, cfg, s));
+  // region thresholds and per-band fit indices
+  const th = (r, g) => regionThresholds(garment, r, g);
+  const tC = th('chest', spec.chest), tW = th('waist', spec.waist), tH = th('hem', spec.hem), tS = th('sleeves', spec.sleeveOpening), tSh = th('shoulders', spec.shoulder);
+  const shoulderFit = fitIndex(spec.shoulder - L.shoulderBodyCm, tSh);
+  const bandFit = new Float64Array(T.nb);
+  for (let k = 0; k < T.nb; k++) {
+    const y = T.y0 + k * T.dh, e = T.ease[k];
+    if (y >= H.yChest) bandFit[k] = fitIndex(e, tC);
+    else if (y >= H.yWaist) bandFit[k] = lerp(fitIndex(e, tW), fitIndex(e, tC), (y - H.yWaist) / (H.yChest - H.yWaist));
+    else if (y >= H.yHem) bandFit[k] = lerp(fitIndex(e, tH), fitIndex(e, tW), (y - H.yHem) / (H.yWaist - H.yHem));
+    else bandFit[k] = fitIndex(e, tH);
+  }
+  const sleeveFit = SL.map((s) => Float64Array.from(s.ease, (e) => fitIndex(e, tS)));
+  const at1 = (arr, nb, kf) => { const k = Math.min(nb - 1, Math.max(0, kf)); const k0 = Math.min(nb - 2, Math.floor(k)); return lerp(arr[k0], arr[k0 + 1], k - k0); };
+  const hemAt = (c) => lerp(H.hemBack, H.hemFront, frontWeight(c));
+
+  const n = S.n;
+  const nyS = smoothField(S.adj, Float32Array.from({ length: n }, (_, i) => normals[3 * i + 1]), 3);
+  const pos = new Float32Array(3 * n), nrm = new Float32Array(3 * n), edges = new Float32Array(4 * n);
+  const fit = new Float32Array(n), cover = new Float32Array(n), dressed = Float32Array.from(rest);
+  const yTop = T.y0 + (T.nb - 1) * T.dh;
+  const margin = 3;
+  for (let i = 0; i < n; i++) {
+    const p = [rest[3 * i], rest[3 * i + 1], rest[3 * i + 2]];
+    const nv = [normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]];
+    const [x, y, z] = p;
+    const side = x >= 0 ? 0 : 1, a = side ? S.aR[i] : S.aL[i];
+    const ws = sstep(a, 0.3, 0.7);
+    const A = L.arm[side], D = L.armDir[side], sl = SL[side];
+    const h = (x - A[0]) * D[0] + (y - A[1]) * D[1] + (z - A[2]) * D[2];
+    const neckD = neckDist(L, x, y, z);
+    const sleeveD = (sl.sEnd - h) / u + 100 * (1 - sstep(a, 0.2, 0.5));
+    const theta = Math.atan2(x, z - L.zc), ct = Math.cos(theta), st = Math.sin(theta);
+    const hemD = (y - hemAt(ct)) / u;
+    const cutD = (y - (L.yCut - 2 * u)) / u + 200 * sstep(a, 0.3, 0.6);
+    let cv = Math.min(neckD, sleeveD, hemD);
+    if (S.upleg[i] > 0.25 && y < L.hipsY) cv = Math.min(cv, -1); // legs move away from the tube: never hidden
+    cover[i] = cv;
+    edges[4 * i] = neckD; edges[4 * i + 1] = sleeveD; edges[4 * i + 2] = 100; edges[4 * i + 3] = cutD;
+    if (!S.inSet[i] && cv < -3) { pos.set(p, 3 * i); nrm.set(nv, 3 * i); continue; }
+    // torso cloth (polar) vs resting on the body (normal offset)
+    const off = [x + nv[0] * m, y + nv[1] * m, z + nv[2] * m];
+    const kf = (y - T.y0) / T.dh;
+    let wp = kf >= 0 && y <= yTop ? lerp(1, 1 - sstep(nyS[i], 0.35, 0.75), sstep(y, L.apY - u, L.apY + 2 * u)) * (1 - sstep(y, yTop - u, yTop)) : 0;
+    if (y > L.apY) wp *= sstep(neckD, 1, 6); // the collar lies on the body
+    let PT = off, NTv = nv, fT = bandFit[0];
+    if (kf >= 0) {
+      fT = at1(bandFit, T.nb, kf);
+      // the shoulder verdict colours the shoulder tops only (surface facing up, above the armpit)
+      if (y > L.apY) fT = lerp(fT, shoulderFit, sstep(y, L.apY + 2 * u, L.apY + 6 * u) * sstep(nyS[i], 0.55, 0.85));
+    }
+    if (wp > 0) {
+      const R = gridAt(T.R, T.nb, NT, kf, theta);
+      const pp = [st * R, y, L.zc + ct * R];
+      const nn = polarNormal(T.N, T.nb, NT, kf, theta);
+      PT = [0, 1, 2].map((q) => lerp(off[q], pp[q], wp));
+      NTv = [0, 1, 2].map((q) => lerp(nv[q], nn[q], wp));
+    }
+    // sleeve cloth
+    let PS = off, NSv = nv, fS = 0;
+    const kfs = (h - sl.h0) / sl.dh;
+    if (ws > 0) {
+      fS = at1(sleeveFit[side], sl.nb, kfs);
+      const wsp = kfs >= 0 && kfs <= sl.nb - 1 ? sstep(h, sl.sAp - u, sl.sAp + 3 * u) : 0;
+      if (wsp > 0) {
+        const { U, W } = sl.frame;
+        const q = [x - A[0] - h * D[0], y - A[1] - h * D[1], z - A[2] - h * D[2]];
+        const phi = Math.atan2(dot(q, U), dot(q, W)), sp = Math.sin(phi), cp = Math.cos(phi);
+        const R = gridAt(sl.R, sl.nb, NS, kfs, phi);
+        const pp = [0, 1, 2].map((k) => A[k] + h * D[k] + R * (sp * U[k] + cp * W[k]));
+        const nn = polarNormal(sl.N, sl.nb, NS, kfs, phi);
+        PS = [0, 1, 2].map((k) => lerp(off[k], pp[k], wsp));
+        NSv = [0, 1, 2].map((k) => lerp(nv[k], nn[k], wsp));
+      }
+    }
+    const P = [0, 1, 2].map((q) => lerp(PT[q], PS[q], ws));
+    let N = [0, 1, 2].map((q) => lerp(NTv[q], NSv[q], ws));
+    const nl = Math.hypot(...N) || 1;
+    N = N.map((v) => v / nl);
+    // near visible edges the skin is not hidden: keep the cloth at least `m` outside it
+    const g = 1 - sstep(Math.min(neckD, sleeveD, hemD), margin, margin + 2);
+    const d = (P[0] - x) * nv[0] + (P[1] - y) * nv[1] + (P[2] - z) * nv[2];
+    if (g > 0 && d < m) for (let q = 0; q < 3; q++) P[q] += nv[q] * (m - d) * g;
+    pos.set(P, 3 * i); nrm.set(N, 3 * i);
+    fit[i] = lerp(fT, fS, ws);
+    if (cv > 0) dressed.set(P, 3 * i);
+  }
+  const shellIndex = S.shellIndex ?? (S.shellIndex = shellTriangles(S));
+  const tube = buildTube(S, inp, L, T, H, bandFit, hemAt, cfg);
+  // numbers behind the fit (cm)
+  const kOf = (y) => Math.min(T.nb - 1, Math.max(0, Math.round((y - T.y0) / T.dh)));
+  const hemBody = T.perim[kOf(H.yHem)] / u;
+  const body = {
+    chest: inp.bodyChestCm, waist: inp.bodyWaistCm, hem: hemBody, shoulder: L.shoulderBodyCm,
+    sleeve: 0.5 * (SL[0].bodyEnd + SL[1].bodyEnd), lengthIdeal: H.lengthIdeal,
+  };
+  const regions = regionFit(garment, spec, body);
+  const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  return {
+    pos, nrm, edges, fit, cover, dressed, shellIndex, tube, regions, body, spec,
+    numbers: {
+      ms: Math.round((t1 - t0) * 10) / 10,
+      hemFrontAboveCrotchCm: (H.hemFront - L.crotch) / u, hemBackAboveCrotchCm: (H.hemBack - L.crotch) / u,
+      frontBackHemDiffCm: (H.hemFront - H.hemBack) / u,
+      seamPastAcromionCm: (spec.shoulder - L.shoulderBodyCm) / 2, shoulderBodyCm: L.shoulderBodyCm,
+      hullAtChestCm: T.perim[kOf(H.yChest)] / u, hullAtWaistCm: T.perim[kOf(H.yWaist)] / u, hullAtHemCm: hemBody,
+      clothAtChestCm: T.G(H.yChest) / u, sleeveBodyAtEndCm: body.sleeve,
+      maxStrainCm: Math.max(0, ...T.strain), lengthIdealCm: H.lengthIdeal,
+    },
+    levels: { ...H, front: undefined, back: undefined, crotch: L.crotch, apY: L.apY, hpsY: L.hpsY, yCut: L.yCut, u },
+  };
+}
+
+/**
+ * Shell triangles: all three vertices in the shell set. Triangles the cloth mapping folds over are
+ * kept on purpose: they only occur where the arm meets the torso (the armpit), and dropping them
+ * opened holes there in arm raise; the overhang regions where folding would overlap (under the
+ * bust, belly, buttocks) belong to the tube, not the shell.
+ */
+function shellTriangles(S) {
+  const idx = S.index, out = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+    if (S.inSet[a] && S.inSet[b] && S.inSet[c]) out.push(a, b, c);
+  }
+  return Uint32Array.from(out);
+}
+

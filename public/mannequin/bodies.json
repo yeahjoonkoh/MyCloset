@@ -1,0 +1,12730 @@
+{
+ "version": 2,
+ "bodies": {
+  "female": {
+   "model": "female.glb",
+   "baseStatureCm": 163.0,
+   "legStatureDeltaCm": {
+    "min": -15.64,
+    "max": 18.23
+   },
+   "vertexCount": 13380,
+   "sliders": [
+    {
+     "id": "height",
+     "label": "Height",
+     "unit": "cm",
+     "min": 145,
+     "default": 163,
+     "max": 190,
+     "kind": "scale",
+     "calibration": {
+      "measuredDefault": 163.0
+     }
+    },
+    {
+     "id": "shoulderWidth",
+     "label": "Shoulder width",
+     "unit": "cm",
+     "min": 38,
+     "default": 45,
+     "max": 56,
+     "kind": "morph",
+     "morphMin": "shoulderWidth_min",
+     "morphMax": "shoulderWidth_max",
+     "calibration": {
+      "measuredMin": 37.92,
+      "measuredDefault": 45.0,
+      "measuredMax": 55.82
+     }
+    },
+    {
+     "id": "chest",
+     "label": "Chest",
+     "unit": "cm",
+     "min": 74,
+     "default": 95,
+     "max": 125,
+     "kind": "morph",
+     "morphMin": "chest_min",
+     "morphMax": "chest_max",
+     "calibration": {
+      "measuredMin": 74.15,
+      "measuredDefault": 95.0,
+      "measuredMax": 124.95
+     }
+    },
+    {
+     "id": "waist",
+     "label": "Waist",
+     "unit": "cm",
+     "min": 58,
+     "default": 86,
+     "max": 135,
+     "kind": "morph",
+     "morphMin": "waist_min",
+     "morphMax": "waist_max",
+     "calibration": {
+      "measuredMin": 58.13,
+      "measuredDefault": 86.0,
+      "measuredMax": 135.04
+     }
+    },
+    {
+     "id": "hips",
+     "label": "Hips",
+     "unit": "cm",
+     "min": 80,
+     "default": 102,
+     "max": 140,
+     "kind": "morph",
+     "morphMin": "hips_min",
+     "morphMax": "hips_max",
+     "calibration": {
+      "measuredMin": 80.23,
+      "measuredDefault": 102.0,
+      "measuredMax": 139.77
+     }
+    },
+    {
+     "id": "thigh",
+     "label": "Thigh",
+     "unit": "cm",
+     "min": 44,
+     "default": 61,
+     "max": 85,
+     "kind": "morph",
+     "morphMin": "thigh_min",
+     "morphMax": "thigh_max",
+     "calibration": {
+      "measuredMin": 43.79,
+      "measuredDefault": 61.0,
+      "measuredMax": 85.0
+     }
+    },
+    {
+     "id": "upperArm",
+     "label": "Upper arm",
+     "unit": "cm",
+     "min": 21,
+     "default": 30,
+     "max": 45,
+     "kind": "morph",
+     "morphMin": "upperArm_min",
+     "morphMax": "upperArm_max",
+     "calibration": {
+      "measuredMin": 21.01,
+      "measuredDefault": 30.0,
+      "measuredMax": 44.81
+     }
+    },
+    {
+     "id": "armLength",
+     "label": "Arm length",
+     "unit": "cm",
+     "min": 45,
+     "default": 55,
+     "max": 66,
+     "kind": "morph",
+     "morphMin": "armLength_min",
+     "morphMax": "armLength_max",
+     "calibration": {
+      "measuredMin": 45.01,
+      "measuredDefault": 55.0,
+      "measuredMax": 66.0
+     }
+    },
+    {
+     "id": "legLength",
+     "label": "Leg length",
+     "unit": "cm",
+     "min": 62,
+     "default": 77,
+     "max": 95,
+     "kind": "morph",
+     "morphMin": "legLength_min",
+     "morphMax": "legLength_max",
+     "calibration": {
+      "measuredMin": 62.0,
+      "measuredDefault": 77.0,
+      "measuredMax": 95.0
+     }
+    },
+    {
+     "id": "headWidth",
+     "label": "Head size",
+     "unit": "cm",
+     "min": 13.0,
+     "default": 14.8,
+     "max": 16.5,
+     "kind": "morph",
+     "morphMin": "headWidth_min",
+     "morphMax": "headWidth_max",
+     "calibration": {
+      "measuredMin": 13.0,
+      "measuredDefault": 14.8,
+      "measuredMax": 16.5
+     }
+    },
+    {
+     "id": "breast",
+     "label": "Breasts",
+     "unit": "cm",
+     "min": 8.0,
+     "default": 15.3,
+     "max": 28.0,
+     "panelAfter": "chest",
+     "kind": "morph",
+     "morphMin": "breast_min",
+     "morphMax": "breast_max",
+     "calibration": {
+      "measuredMin": 8.04,
+      "measuredDefault": 15.33,
+      "measuredMax": 27.96
+     }
+    }
+   ],
+   "landmarks": {
+    "note": "glTF coordinates (Y up, metres, body faces +Z); heights in cm above the soles",
+    "heightsCm": {
+     "chest": 119.29,
+     "waist": 100.11,
+     "hips": 86.69,
+     "thigh": 74.5,
+     "underbust": 109.79
+    },
+    "shoulderJointHeightCm": 130.06,
+    "upperArmPlane": {
+     "origin": [
+      0.2411,
+      1.20467,
+      0.02272
+     ],
+     "normal": [
+      0.67833,
+      -0.73462,
+      0.01451
+     ]
+    },
+    "points": {
+     "nipple": [
+      0.11009,
+      1.19295,
+      0.16781
+     ],
+     "navel": [
+      -0.00577,
+      1.00111,
+      0.1663
+     ],
+     "buttock": [
+      -0.05192,
+      0.86691,
+      -0.10651
+     ],
+     "acromion": [
+      0.14289,
+      1.36049,
+      0.00228
+     ],
+     "wrist": [
+      0.44488,
+      0.97424,
+      0.18322
+     ],
+     "shoulderJoint": [
+      0.15248,
+      1.30064,
+      0.02082
+     ],
+     "elbowJoint": [
+      0.32971,
+      1.10871,
+      0.02461
+     ],
+     "wristJoint": [
+      0.44812,
+      0.9759,
+      0.18105
+     ]
+    },
+    "headBandFromTopCm": [
+     2.0,
+     8.6
+    ],
+    "headBandRef": {
+     "point": [
+      0.08246,
+      1.5288,
+      0.04113
+     ],
+     "depthCm": 10.12,
+     "note": "round 6 / WP13: the band depths scale with this vertex's depth below the top of the head (top of the left ear) divided by depthCm, so the band follows the head-size keys"
+    },
+    "breastFoldHeightCm": 111.29,
+    "underbustNote": "WP12: the underbust tape lies on the Basis skin line at heightsCm.underbust (torso loop), breast = torso loop at the nipple's current height - that tape"
+   },
+   "build": {
+    "mpfb": "MPFB2 build 20261010, HM08 base mesh",
+    "basis": {
+     "macro": {
+      "weight": 0.75,
+      "muscle": 0.3,
+      "gender": 0.0,
+      "age": 0.5,
+      "proportions": 0.5,
+      "height": 0.5
+     },
+     "scale": 1.0044655942584044,
+     "modifiers": {
+      "shoulderWidth": -0.12263237633076836,
+      "chest": 0.27903626404817594,
+      "waist": 0.46525097967825296,
+      "hips": 0.15043038783485857,
+      "thigh": 0.08761630776187355,
+      "upperArm": 0.3286409979969535,
+      "armLength": 0.3949682043282821,
+      "legLength": 0.17460084132619977
+     }
+    },
+    "face": {
+     "method": "round 6 / WP13 sculpted-face mannequin head: the MakeHuman head with eyes closed, lips sealed, nostril and ear-canal dimples (SealOp); one linear map on every key offset",
+     "SEAL_EYE": {
+      "close_at": 0.3,
+      "span_u": 0.75,
+      "span_l": 0.45,
+      "r_fall": [
+       1.3,
+       1.75
+      ],
+      "x_pad": 0.004,
+      "ring": [
+       0.02,
+       0.0002
+      ],
+      "overlap": [
+       0.01,
+       6e-05
+      ],
+      "rings": 3,
+      "bag_r": 0.85,
+      "fill_f": 0.05,
+      "lid_t": 0.06,
+      "band": 0.25,
+      "corner": 0.003
+     },
+     "SEAL_MOUTH": {
+      "lift": 0.0025,
+      "recess": -0.0004,
+      "corner": 0.003,
+      "lift_corner": 0.012,
+      "rings": 3,
+      "tuck": 0.0002,
+      "back": 0.0015,
+      "back_dz": -0.0002,
+      "corner_smooth": [
+       0.008,
+       15
+      ]
+     },
+     "SEAL_CAVITY": {
+      "nostril": {
+       "depth": 0.002,
+       "esc": 0.75
+      },
+      "ear": {
+       "depth": 0.003,
+       "esc": 0.15
+      }
+     },
+     "treatedVertices": 1685,
+     "eyeball": {
+      "centre": [
+       0.0304,
+       -0.1104,
+       1.5257
+      ],
+      "radiusCm": 1.55
+     },
+     "eye": {
+      "bag": 354,
+      "margin": 28,
+      "lid": 186,
+      "upperLidRotationDeg": 21.7,
+      "lowerLidRotationDeg": 9.3
+     },
+     "mouth": {
+      "bag": 372,
+      "contact": 38,
+      "halfWidthCm": 2.25,
+      "contactForwardMm": 4.54
+     },
+     "nostril": {
+      "vertices": 233,
+      "rings": 6
+     },
+     "earCanal": {
+      "vertices": 54
+     }
+    },
+    "keyRecipes": {
+     "shoulderWidth_min": {
+      "torso/measure-shoulder-dist-decr": 0.2776,
+      "torso/torso-vshape-decr": 0.5489,
+      "arms/l-upperarm-shoulder-muscle-decr": 0.4662,
+      "torso/torso-scale-horiz-decr": 0.1737
+     },
+     "shoulderWidth_max": {
+      "torso/measure-shoulder-dist-incr": 0.6444,
+      "torso/torso-vshape-incr": 0.691,
+      "arms/l-upperarm-shoulder-muscle-incr": 0.5731,
+      "torso/torso-scale-horiz-incr": 0.2213
+     },
+     "chest_min": {
+      "torso/measure-underbust-circ-decr": 1.4612,
+      "torso/torso-scale-depth-decr": 0.8767,
+      "thin[chestFront]": 4.3836
+     },
+     "chest_max": {
+      "ribcage [WP14 width + depth]": 0.8464
+     },
+     "waist_min": {
+      "torso/measure-waist-circ-decr": 1.3035,
+      "stomach/stomach-pregnant-decr": 0.9125,
+      "thin[waist]": 2.6071
+     },
+     "waist_max": {
+      "torso/measure-waist-circ-incr": 1.3554,
+      "stomach/stomach-pregnant-incr": 0.9487,
+      "fat[waist]": 2.7107
+     },
+     "hips_min": {
+      "torso/measure-hips-circ-decr": 1.1275,
+      "buttocks/buttocks-volume-decr": 1.1275,
+      "thin[hips]": 2.2549
+     },
+     "hips_max": {
+      "torso/measure-hips-circ-incr": 1.0813,
+      "buttocks/buttocks-volume-incr": 1.0813,
+      "fat[hips]": 2.7032
+     },
+     "thigh_min": {
+      "legs/measure-thigh-circ-decr": 0.7656,
+      "thin[thigh]": 2.5521
+     },
+     "thigh_max": {
+      "legs/measure-thigh-circ-incr": 1.077,
+      "fat[thigh]": 5.3849
+     },
+     "upperArm_min": {
+      "arms/measure-upperarm-circ-decr": 0.5982,
+      "arms/l-upperarm-fat-decr": 0.426,
+      "thin[upperArm]": 0.7477
+     },
+     "upperArm_max": {
+      "arms/measure-upperarm-circ-incr": 0.7914,
+      "arms/l-upperarm-fat-incr": 0.7914,
+      "fat[upperArm]": 2.6381
+     },
+     "armLength_min": {
+      "arms/measure-upperarm-length-decr": 1.126,
+      "arms/measure-lowerarm-length-decr": 1.0419
+     },
+     "armLength_max": {
+      "arms/measure-upperarm-length-incr": 0.8576,
+      "arms/measure-lowerarm-length-incr": 0.7939
+     },
+     "legLength_min": {
+      "legs/measure-upperleg-height-decr": 1.2475,
+      "legs/measure-lowerleg-height-decr": 1.0527
+     },
+     "legLength_max": {
+      "legs/measure-upperleg-height-incr": 1.0783,
+      "legs/measure-lowerleg-height-incr": 0.8595
+     },
+     "headWidth_min": {
+      "uniform head scale down [pivot, jaw-plane blend]": 0.1216
+     },
+     "headWidth_max": {
+      "uniform head scale up [pivot, jaw-plane blend]": 0.1149
+     },
+     "breast_min": {
+      "breast design min [WP14]": 0.7691
+     },
+     "breast_max": {
+      "breast design max [WP14, P 10.3 cm]": 0.9979
+     }
+    },
+    "keyEffectCm": {
+     "shoulderWidth_min": {
+      "height": 0.0,
+      "shoulderWidth": -7.08,
+      "chest": -4.09,
+      "waist": -1.52,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": -0.07,
+      "armLength": -0.12,
+      "legLength": 0.0,
+      "headWidth": 0.0,
+      "breast": -2.81
+     },
+     "shoulderWidth_max": {
+      "height": 0.0,
+      "shoulderWidth": 10.82,
+      "chest": 6.29,
+      "waist": -0.07,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": 1.2,
+      "armLength": 0.36,
+      "legLength": 0.0,
+      "headWidth": 0.0,
+      "breast": 4.72
+     },
+     "chest_min": {
+      "height": -0.0,
+      "shoulderWidth": 0.32,
+      "chest": -20.85,
+      "waist": -8.25,
+      "hips": -3.65,
+      "thigh": -0.86,
+      "upperArm": -0.51,
+      "armLength": 0.22,
+      "legLength": 0.25,
+      "headWidth": 0.0,
+      "breast": -2.42
+     },
+     "chest_max": {
+      "height": 0.0,
+      "shoulderWidth": 0.37,
+      "chest": 29.95,
+      "waist": 8.28,
+      "hips": 0.24,
+      "thigh": 0.0,
+      "upperArm": -0.56,
+      "armLength": -0.0,
+      "legLength": -0.0,
+      "headWidth": 0.0,
+      "breast": 4.99
+     },
+     "waist_min": {
+      "height": 0.0,
+      "shoulderWidth": -0.04,
+      "chest": -5.21,
+      "waist": -27.87,
+      "hips": -8.7,
+      "thigh": -1.44,
+      "upperArm": -0.07,
+      "armLength": 0.01,
+      "legLength": 0.17,
+      "headWidth": 0.0,
+      "breast": 15.81
+     },
+     "waist_max": {
+      "height": 0.0,
+      "shoulderWidth": -0.94,
+      "chest": 8.36,
+      "waist": 49.03,
+      "hips": 25.4,
+      "thigh": 1.44,
+      "upperArm": 0.07,
+      "armLength": -0.01,
+      "legLength": -0.16,
+      "headWidth": 0.0,
+      "breast": -24.47
+     },
+     "hips_min": {
+      "height": -0.0,
+      "shoulderWidth": -0.0,
+      "chest": -0.72,
+      "waist": -8.99,
+      "hips": -21.77,
+      "thigh": -6.98,
+      "upperArm": -0.0,
+      "armLength": 0.0,
+      "legLength": 0.44,
+      "headWidth": 0.0,
+      "breast": 3.11
+     },
+     "hips_max": {
+      "height": 0.0,
+      "shoulderWidth": 0.0,
+      "chest": 1.77,
+      "waist": 14.51,
+      "hips": 37.77,
+      "thigh": 13.11,
+      "upperArm": 0.0,
+      "armLength": -0.0,
+      "legLength": -0.34,
+      "headWidth": 0.0,
+      "breast": -5.24
+     },
+     "thigh_min": {
+      "height": -0.0,
+      "shoulderWidth": -0.0,
+      "chest": -0.01,
+      "waist": -4.88,
+      "hips": -14.99,
+      "thigh": -17.21,
+      "upperArm": 0.0,
+      "armLength": 0.0,
+      "legLength": 1.02,
+      "headWidth": 0.0,
+      "breast": 0.59
+     },
+     "thigh_max": {
+      "height": 0.0,
+      "shoulderWidth": 0.0,
+      "chest": 0.04,
+      "waist": 9.82,
+      "hips": 23.92,
+      "thigh": 24.0,
+      "upperArm": -0.0,
+      "armLength": -0.0,
+      "legLength": -2.02,
+      "headWidth": 0.0,
+      "breast": -1.39
+     },
+     "upperArm_min": {
+      "height": -0.0,
+      "shoulderWidth": -1.93,
+      "chest": -0.78,
+      "waist": -0.01,
+      "hips": -0.0,
+      "thigh": -0.0,
+      "upperArm": -8.99,
+      "armLength": -0.12,
+      "legLength": 0.0,
+      "headWidth": 0.0,
+      "breast": -0.56
+     },
+     "upperArm_max": {
+      "height": 0.0,
+      "shoulderWidth": 8.4,
+      "chest": 2.73,
+      "waist": 0.04,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": 14.81,
+      "armLength": 0.56,
+      "legLength": -0.0,
+      "headWidth": 0.0,
+      "breast": 2.0
+     },
+     "armLength_min": {
+      "height": 0.0,
+      "shoulderWidth": 0.9,
+      "chest": -0.0,
+      "waist": 0.0,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": -0.36,
+      "armLength": -9.99,
+      "legLength": 0.0,
+      "headWidth": 0.0,
+      "breast": -0.0
+     },
+     "armLength_max": {
+      "height": 0.0,
+      "shoulderWidth": -0.81,
+      "chest": 0.0,
+      "waist": 0.0,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": -0.24,
+      "armLength": 11.0,
+      "legLength": 0.0,
+      "headWidth": 0.0,
+      "breast": 0.0
+     },
+     "legLength_min": {
+      "height": -15.64,
+      "shoulderWidth": -27.65,
+      "chest": -15.7,
+      "waist": 0.97,
+      "hips": -19.29,
+      "thigh": 13.92,
+      "upperArm": 87.74,
+      "armLength": -0.0,
+      "legLength": -15.0,
+      "headWidth": 0.0,
+      "breast": -0.0
+     },
+     "legLength_max": {
+      "height": 18.23,
+      "shoulderWidth": 29.81,
+      "chest": -10.49,
+      "waist": 19.04,
+      "hips": -43.48,
+      "thigh": -9.51,
+      "upperArm": -5.8,
+      "armLength": -0.0,
+      "legLength": 18.0,
+      "headWidth": 0.0,
+      "breast": 0.0
+     },
+     "headWidth_min": {
+      "height": -2.22,
+      "shoulderWidth": 0.0,
+      "chest": 0.0,
+      "waist": 0.0,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": 0.0,
+      "armLength": 0.0,
+      "legLength": 0.0,
+      "headWidth": -1.8,
+      "breast": 0.0
+     },
+     "headWidth_max": {
+      "height": 2.1,
+      "shoulderWidth": 0.0,
+      "chest": 0.0,
+      "waist": 0.0,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": 0.0,
+      "armLength": 0.0,
+      "legLength": 0.0,
+      "headWidth": 1.7,
+      "breast": 0.0
+     },
+     "breast_min": {
+      "height": 0.0,
+      "shoulderWidth": 0.0,
+      "chest": -7.29,
+      "waist": 0.0,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": 0.0,
+      "armLength": 0.0,
+      "legLength": 0.0,
+      "headWidth": 0.0,
+      "breast": -7.29
+     },
+     "breast_max": {
+      "height": 0.0,
+      "shoulderWidth": 0.0,
+      "chest": 12.3,
+      "waist": 0.0,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": 0.0,
+      "armLength": 0.0,
+      "legLength": 0.0,
+      "headWidth": 0.0,
+      "breast": 12.62
+     }
+    },
+    "headWidth": {
+     "method": "round 6 / WP13: head-size keys = uniform scale of the whole head about the pivot (midpoint of menton and nape), D = w (V - pivot), w = C2 smootherstep from 1.0 cm below the jaw plane (0, the neck does not change) to 2.5 cm above it (1); the Basis head breadth is calibrated with MakeHuman's head-scale-horiz-incr (x only)",
+     "label": "Head size (measured as head breadth)",
+     "targets": {
+      "incr": "head/head-scale-horiz-incr",
+      "decr": "head/head-scale-horiz-decr"
+     },
+     "HEAD_SIZE": {
+      "below": 0.01,
+      "above": 0.025,
+      "band_k": 0.85,
+      "cap": 0.3
+     },
+     "measurementBandFromTopCm": [
+      2.0,
+      8.6
+     ],
+     "earTopFromTopCm": 10.12,
+     "jawPlane": {
+      "menton": [
+       0.0,
+       1.42429,
+       0.12037
+      ],
+      "nape": [
+       0.0,
+       1.47035,
+       -0.01285
+      ],
+      "note": "plane through these two points parallel to the x axis"
+     },
+     "pivot": [
+      0.0,
+      1.44732,
+      0.05376
+     ],
+     "bodyVerticesMoved": 4087,
+     "basis": {
+      "measuredBeforeCm": 13.885,
+      "target": "head/head-scale-horiz-incr (x only)",
+      "weight": 0.32062,
+      "measuredCm": 14.8
+     },
+     "keys": {
+      "headWidth_min": {
+       "scale": 0.8784,
+       "maxMoveBelowBlendM": 1.734723475976807e-18,
+       "maxMoveCm": 2.229,
+       "statureCm": -2.22
+      },
+      "headWidth_max": {
+       "scale": 1.1149,
+       "maxMoveBelowBlendM": 1.734723475976807e-18,
+       "maxMoveCm": 2.105,
+       "statureCm": 2.1
+      }
+     }
+    },
+    "wp10": {
+     "backMoveCm": {
+      "chest_max": [
+       -0.0,
+       0.08
+      ],
+      "chest_min": [
+       -0.34,
+       1.0
+      ],
+      "waist_max": [
+       9.39,
+       -0.45
+      ],
+      "waist_min": [
+       -0.17,
+       5.25
+      ],
+      "hips_max": [
+       3.42,
+       -0.04
+      ],
+      "breast_min": [
+       0.0,
+       -0.0
+      ],
+      "breast_max": [
+       0.0,
+       -0.0
+      ]
+     },
+     "backMoveNote": "max [backward, forward] move of the back surface (waist .. shoulders, |x| < 12 cm, posterior) at key weight 1",
+     "CHEST": {
+      "front_pow": 1.0,
+      "side": {
+       "female": 0.85,
+       "male": 0.7
+      },
+      "smooth": {
+       "female": 400,
+       "male": 400
+      },
+      "cup_cap": 0.4,
+      "fat_cap": 3.0,
+      "back_limit": {
+       "female": 0.01,
+       "male": 0.012
+      },
+      "guard_y": [
+       -0.03,
+       0.02
+      ],
+      "guard_below": 0.08,
+      "guard_arm": 0.5,
+      "guard_smooth": 10,
+      "guard_sat": 0.85,
+      "down": {
+       "female": 0.5
+      },
+      "fem_drop": [
+       "torso/measure-bust-circ-incr",
+       "torso/measure-bust-circ-decr"
+      ],
+      "fem_caps": {
+       "torso/measure-underbust-circ-incr": 1.5
+      }
+     }
+    },
+    "wp12": {
+     "isolation": {
+      "breast_min": {
+       "maxMoveCm": 3.39,
+       "maxMoveOutsideMaskCm": 0.0,
+       "maxHelperMoveCm": 0.0,
+       "backMoveCm": [
+        0.0,
+        -0.0
+       ],
+       "effectCm": {
+        "underbust": 0.0,
+        "waist": 0.0,
+        "shoulderWidth": 0.0,
+        "upperArm": 0.0,
+        "hips": 0.0,
+        "height": 0.0
+       }
+      },
+      "breast_max": {
+       "maxMoveCm": 6.31,
+       "maxMoveOutsideMaskCm": 0.0,
+       "maxHelperMoveCm": 0.0,
+       "backMoveCm": [
+        0.0,
+        -0.0
+       ],
+       "effectCm": {
+        "underbust": 0.0,
+        "waist": 0.0,
+        "shoulderWidth": 0.0,
+        "upperArm": 0.0,
+        "hips": 0.0,
+        "height": 0.0
+       }
+      }
+     },
+     "BREAST": {
+      "mag": [
+       0.02,
+       0.3
+      ],
+      "front": [
+       0.1,
+       0.06
+      ],
+      "mask_smooth": 6,
+      "relief_grow": 6,
+      "relief_sat": 1.0,
+      "relief": {
+       "max": 1.0,
+       "min": 1.0
+      },
+      "axis_behind": 0.128,
+      "arc_r": 0.15,
+      "kdir": 0.5,
+      "zone_thr": 0.04,
+      "zone_grow": 2,
+      "wall_deg": 4,
+      "wall_top": 0.167,
+      "areola_r": 0.022,
+      "ramp": [
+       0.0,
+       0.009
+      ],
+      "arm_guard": [
+       0.12,
+       0.45,
+       6
+      ],
+      "post_smooth": 3,
+      "keep_eps": 0.004,
+      "max": {
+       "da": -0.007,
+       "db": -0.018,
+       "Rm": 0.09,
+       "Rl": 0.09,
+       "Ru": 0.13,
+       "Rd": -0.003,
+       "P": 0.11,
+       "n_up": 0.95,
+       "m_up": 3.0,
+       "low": [
+        0.2,
+        -0.6
+       ],
+       "angle": true,
+       "q_low": 1.0,
+       "tilt": 0.15,
+       "sag": 0.06,
+       "H_smooth": 6,
+       "drape": 0.3,
+       "drape_z": [
+        -0.02,
+        0.06
+       ],
+       "drape_it": 25,
+       "keep_basis": true
+      },
+      "rib": {
+       "px": 1.0,
+       "py": 1.0,
+       "back": 0.5,
+       "fr": 0.6,
+       "lo0": -0.08,
+       "lo1": 0.0,
+       "up0": 0.04,
+       "up1": -0.01,
+       "flo1": -0.03,
+       "fup0": 0.02,
+       "fup1": 0.1,
+       "trunk_smooth": 15,
+       "smooth": 20,
+       "cap": 2.0
+      },
+      "min": {
+       "da": -0.007,
+       "db": -0.003,
+       "Rm": 0.06,
+       "Rl": 0.06,
+       "Ru": 0.08,
+       "Rd": 0.06,
+       "P": 0.006,
+       "n_up": 1.6,
+       "n_low": 1.2,
+       "m_up": 2.0,
+       "m_low": 2.0,
+       "low": [
+        0.15,
+        -0.75
+       ],
+       "tilt": 0.0,
+       "sag": 0.0,
+       "drape": 0.0,
+       "keep_basis": false
+      }
+     },
+     "range": [
+      8.0,
+      15.3,
+      28.0
+     ],
+     "underbustHeightCm": 109.79,
+     "breastFoldHeightCm": 111.29,
+     "maskVertices": 923,
+     "reliefVertices": 490,
+     "wp14": {
+      "maxProjectionCm": 10.28,
+      "basisBreastHeightCm": 5.22
+     },
+     "chestRange": "female chest max lowered 135 -> 125 cm (WP12; ribcage-only bust, see blender/README.md)",
+     "note": "breast = bust at the current nipple height - underbust (tape on the Basis underbust skin line, 1.5 cm below the inframammary fold); breast keys move only vertices inside the breast mask; female chest keys are the ribcage / torso control"
+    }
+   },
+   "skeleton": {
+    "rig": "MPFB2 built-in rig 'mixamo' + weights.mixamo.json (CC0), 52 bones incl. fingers",
+    "frames": "world-aligned: every joint's rest rotation is identity; joint rest translation = head - parent head (root Hips: its head); inverse bind matrix = translate(-head). Clip rotations are local rotations in these frames (see blender/README.md, 'Skeleton')",
+    "units": "glTF coordinates: metres, Y up, body faces +Z, +X = body's left; heads at Basis, root scale 1",
+    "bones": [
+     {
+      "name": "Hips",
+      "parent": null,
+      "head": [
+       0.00311,
+       0.89836,
+       0.01866
+      ]
+     },
+     {
+      "name": "Spine",
+      "parent": "Hips",
+      "head": [
+       0.0,
+       1.02231,
+       0.01646
+      ]
+     },
+     {
+      "name": "Spine1",
+      "parent": "Spine",
+      "head": [
+       0.0,
+       1.11704,
+       0.01204
+      ]
+     },
+     {
+      "name": "Spine2",
+      "parent": "Spine1",
+      "head": [
+       0.0,
+       1.24049,
+       0.01261
+      ]
+     },
+     {
+      "name": "Neck",
+      "parent": "Spine2",
+      "head": [
+       0.0,
+       1.3838,
+       -0.00125
+      ]
+     },
+     {
+      "name": "Head",
+      "parent": "Neck",
+      "head": [
+       0.00045,
+       1.44475,
+       0.02271
+      ]
+     },
+     {
+      "name": "LeftShoulder",
+      "parent": "Spine2",
+      "head": [
+       0.06093,
+       1.36027,
+       0.01673
+      ]
+     },
+     {
+      "name": "LeftArm",
+      "parent": "LeftShoulder",
+      "head": [
+       0.15248,
+       1.30064,
+       0.02082
+      ]
+     },
+     {
+      "name": "LeftForeArm",
+      "parent": "LeftArm",
+      "head": [
+       0.32971,
+       1.10871,
+       0.02461
+      ]
+     },
+     {
+      "name": "LeftHand",
+      "parent": "LeftForeArm",
+      "head": [
+       0.44812,
+       0.9759,
+       0.18105
+      ]
+     },
+     {
+      "name": "LeftHandIndex1",
+      "parent": "LeftHand",
+      "head": [
+       0.47354,
+       0.93521,
+       0.26492
+      ]
+     },
+     {
+      "name": "LeftHandIndex2",
+      "parent": "LeftHandIndex1",
+      "head": [
+       0.47662,
+       0.9207,
+       0.28309
+      ]
+     },
+     {
+      "name": "LeftHandIndex3",
+      "parent": "LeftHandIndex2",
+      "head": [
+       0.47607,
+       0.90525,
+       0.29715
+      ]
+     },
+     {
+      "name": "LeftHandMiddle1",
+      "parent": "LeftHand",
+      "head": [
+       0.48812,
+       0.92614,
+       0.24796
+      ]
+     },
+     {
+      "name": "LeftHandMiddle2",
+      "parent": "LeftHandMiddle1",
+      "head": [
+       0.49468,
+       0.90165,
+       0.2656
+      ]
+     },
+     {
+      "name": "LeftHandMiddle3",
+      "parent": "LeftHandMiddle2",
+      "head": [
+       0.49707,
+       0.88125,
+       0.28038
+      ]
+     },
+     {
+      "name": "LeftHandPinky1",
+      "parent": "LeftHand",
+      "head": [
+       0.49635,
+       0.91276,
+       0.21456
+      ]
+     },
+     {
+      "name": "LeftHandPinky2",
+      "parent": "LeftHandPinky1",
+      "head": [
+       0.50168,
+       0.89506,
+       0.22044
+      ]
+     },
+     {
+      "name": "LeftHandPinky3",
+      "parent": "LeftHandPinky2",
+      "head": [
+       0.50325,
+       0.8817,
+       0.22504
+      ]
+     },
+     {
+      "name": "LeftHandRing1",
+      "parent": "LeftHand",
+      "head": [
+       0.49485,
+       0.91972,
+       0.2323
+      ]
+     },
+     {
+      "name": "LeftHandRing2",
+      "parent": "LeftHandRing1",
+      "head": [
+       0.50329,
+       0.89693,
+       0.24414
+      ]
+     },
+     {
+      "name": "LeftHandRing3",
+      "parent": "LeftHandRing2",
+      "head": [
+       0.50705,
+       0.87725,
+       0.25451
+      ]
+     },
+     {
+      "name": "LeftHandThumb1",
+      "parent": "LeftHand",
+      "head": [
+       0.44905,
+       0.96739,
+       0.22023
+      ]
+     },
+     {
+      "name": "LeftHandThumb2",
+      "parent": "LeftHandThumb1",
+      "head": [
+       0.43004,
+       0.95858,
+       0.23899
+      ]
+     },
+     {
+      "name": "LeftHandThumb3",
+      "parent": "LeftHandThumb2",
+      "head": [
+       0.41885,
+       0.94456,
+       0.26639
+      ]
+     },
+     {
+      "name": "RightShoulder",
+      "parent": "Spine2",
+      "head": [
+       -0.05219,
+       1.36214,
+       0.01009
+      ]
+     },
+     {
+      "name": "RightArm",
+      "parent": "RightShoulder",
+      "head": [
+       -0.15248,
+       1.30064,
+       0.02082
+      ]
+     },
+     {
+      "name": "RightForeArm",
+      "parent": "RightArm",
+      "head": [
+       -0.32971,
+       1.10871,
+       0.02461
+      ]
+     },
+     {
+      "name": "RightHand",
+      "parent": "RightForeArm",
+      "head": [
+       -0.44812,
+       0.9759,
+       0.18105
+      ]
+     },
+     {
+      "name": "RightHandIndex1",
+      "parent": "RightHand",
+      "head": [
+       -0.47354,
+       0.93521,
+       0.26492
+      ]
+     },
+     {
+      "name": "RightHandIndex2",
+      "parent": "RightHandIndex1",
+      "head": [
+       -0.47662,
+       0.9207,
+       0.28309
+      ]
+     },
+     {
+      "name": "RightHandIndex3",
+      "parent": "RightHandIndex2",
+      "head": [
+       -0.47607,
+       0.90525,
+       0.29715
+      ]
+     },
+     {
+      "name": "RightHandMiddle1",
+      "parent": "RightHand",
+      "head": [
+       -0.48812,
+       0.92614,
+       0.24796
+      ]
+     },
+     {
+      "name": "RightHandMiddle2",
+      "parent": "RightHandMiddle1",
+      "head": [
+       -0.49468,
+       0.90165,
+       0.2656
+      ]
+     },
+     {
+      "name": "RightHandMiddle3",
+      "parent": "RightHandMiddle2",
+      "head": [
+       -0.49707,
+       0.88125,
+       0.28038
+      ]
+     },
+     {
+      "name": "RightHandPinky1",
+      "parent": "RightHand",
+      "head": [
+       -0.49635,
+       0.91276,
+       0.21456
+      ]
+     },
+     {
+      "name": "RightHandPinky2",
+      "parent": "RightHandPinky1",
+      "head": [
+       -0.50168,
+       0.89506,
+       0.22044
+      ]
+     },
+     {
+      "name": "RightHandPinky3",
+      "parent": "RightHandPinky2",
+      "head": [
+       -0.50325,
+       0.8817,
+       0.22504
+      ]
+     },
+     {
+      "name": "RightHandRing1",
+      "parent": "RightHand",
+      "head": [
+       -0.49485,
+       0.91972,
+       0.2323
+      ]
+     },
+     {
+      "name": "RightHandRing2",
+      "parent": "RightHandRing1",
+      "head": [
+       -0.50329,
+       0.89693,
+       0.24414
+      ]
+     },
+     {
+      "name": "RightHandRing3",
+      "parent": "RightHandRing2",
+      "head": [
+       -0.50705,
+       0.87725,
+       0.25451
+      ]
+     },
+     {
+      "name": "RightHandThumb1",
+      "parent": "RightHand",
+      "head": [
+       -0.44905,
+       0.96739,
+       0.22023
+      ]
+     },
+     {
+      "name": "RightHandThumb2",
+      "parent": "RightHandThumb1",
+      "head": [
+       -0.43004,
+       0.95858,
+       0.23899
+      ]
+     },
+     {
+      "name": "RightHandThumb3",
+      "parent": "RightHandThumb2",
+      "head": [
+       -0.41885,
+       0.94456,
+       0.26639
+      ]
+     },
+     {
+      "name": "LeftUpLeg",
+      "parent": "Hips",
+      "head": [
+       0.09839,
+       0.84969,
+       0.01752
+      ]
+     },
+     {
+      "name": "LeftLeg",
+      "parent": "LeftUpLeg",
+      "head": [
+       0.13904,
+       0.46195,
+       0.0479
+      ]
+     },
+     {
+      "name": "LeftFoot",
+      "parent": "LeftLeg",
+      "head": [
+       0.17011,
+       0.06854,
+       0.02998
+      ]
+     },
+     {
+      "name": "LeftToeBase",
+      "parent": "LeftFoot",
+      "head": [
+       0.16923,
+       0.0242,
+       0.15403
+      ]
+     },
+     {
+      "name": "RightUpLeg",
+      "parent": "Hips",
+      "head": [
+       -0.09839,
+       0.84969,
+       0.01752
+      ]
+     },
+     {
+      "name": "RightLeg",
+      "parent": "RightUpLeg",
+      "head": [
+       -0.13904,
+       0.46195,
+       0.0479
+      ]
+     },
+     {
+      "name": "RightFoot",
+      "parent": "RightLeg",
+      "head": [
+       -0.17011,
+       0.06854,
+       0.02998
+      ]
+     },
+     {
+      "name": "RightToeBase",
+      "parent": "RightFoot",
+      "head": [
+       -0.16923,
+       0.0242,
+       0.15403
+      ]
+     }
+    ],
+    "keyJointDeltas": {
+     "shoulderWidth_min": [
+      [
+       0.00028,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.00061,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00025,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00107,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02431,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       -0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.00462,
+       0.0,
+       0.0
+      ],
+      [
+       0.02431,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.02438,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "shoulderWidth_max": [
+      [
+       -4e-05,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.00076,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       9e-05,
+       0.0,
+       0.0
+      ],
+      [
+       0.0005,
+       0.0,
+       0.0
+      ],
+      [
+       0.0421,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00622,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0421,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04225,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "chest_min": [
+      [
+       0.00031,
+       0.00362,
+       0.00258
+      ],
+      [
+       0.0,
+       -0.01219,
+       0.00803
+      ],
+      [
+       0.0,
+       0.00812,
+       -0.0006
+      ],
+      [
+       0.0,
+       0.00265,
+       0.00709
+      ],
+      [
+       0.0,
+       0.00172,
+       0.00593
+      ],
+      [
+       -0.00027,
+       4e-05,
+       0.00255
+      ],
+      [
+       -0.00259,
+       0.00048,
+       0.00181
+      ],
+      [
+       0.00108,
+       0.00268,
+       -0.00014
+      ],
+      [
+       3e-05,
+       0.00079,
+       -6e-05
+      ],
+      [
+       0.0,
+       4e-05,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1e-05,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       9e-05,
+       -0.0013,
+       -0.00088
+      ],
+      [
+       -0.00108,
+       0.00268,
+       -0.00014
+      ],
+      [
+       -3e-05,
+       0.00079,
+       -6e-05
+      ],
+      [
+       -0.0,
+       4e-05,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       1e-05,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00283,
+       0.00099,
+       -0.00065
+      ],
+      [
+       4e-05,
+       -0.0,
+       -4e-05
+      ],
+      [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       0.00283,
+       0.00099,
+       -0.00065
+      ],
+      [
+       -4e-05,
+       -0.0,
+       -4e-05
+      ],
+      [
+       -0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       -0.0
+      ]
+     ],
+     "chest_max": [
+      [
+       -0.00066,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.00187
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "waist_min": [
+      [
+       0.00162,
+       -0.00039,
+       0.02269
+      ],
+      [
+       0.0,
+       -0.00835,
+       0.01256
+      ],
+      [
+       0.0,
+       0.00307,
+       0.00446
+      ],
+      [
+       0.0,
+       0.00067,
+       0.0
+      ],
+      [
+       0.0,
+       3e-05,
+       1e-05
+      ],
+      [
+       -1e-05,
+       -1e-05,
+       2e-05
+      ],
+      [
+       1e-05,
+       3e-05,
+       0.0
+      ],
+      [
+       8e-05,
+       0.00019,
+       -1e-05
+      ],
+      [
+       0.0,
+       1e-05,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       1e-05,
+       -3e-05,
+       0.00015
+      ],
+      [
+       -8e-05,
+       0.00019,
+       -1e-05
+      ],
+      [
+       -0.0,
+       1e-05,
+       -0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00178,
+       0.00062,
+       -0.00041
+      ],
+      [
+       0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.00178,
+       0.00062,
+       -0.00041
+      ],
+      [
+       -0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       -0.0
+      ]
+     ],
+     "waist_max": [
+      [
+       -0.00325,
+       0.00564,
+       -0.04155
+      ],
+      [
+       0.0,
+       0.01168,
+       -0.0075
+      ],
+      [
+       0.0,
+       -0.0091,
+       -0.01029
+      ],
+      [
+       0.0,
+       -3e-05,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       1e-05,
+       3e-05,
+       -7e-05
+      ],
+      [
+       0.0,
+       -3e-05,
+       -2e-05
+      ],
+      [
+       3e-05,
+       -1e-05,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -4e-05,
+       -0.0,
+       -0.00069
+      ],
+      [
+       -3e-05,
+       -1e-05,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00187,
+       0.00028,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.00187,
+       0.00028,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "hips_min": [
+      [
+       -0.00038,
+       0.00132,
+       -0.00322
+      ],
+      [
+       0.0,
+       -0.00425,
+       0.00233
+      ],
+      [
+       0.0,
+       0.00043,
+       0.00036
+      ],
+      [
+       0.0,
+       0.00011,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       1e-05,
+       2e-05,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       1e-05
+      ],
+      [
+       -1e-05,
+       2e-05,
+       -0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00239,
+       0.00084,
+       -0.00055
+      ],
+      [
+       0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.00239,
+       0.00084,
+       -0.00055
+      ],
+      [
+       -0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       -0.0
+      ]
+     ],
+     "hips_max": [
+      [
+       0.00059,
+       0.00261,
+       0.00271
+      ],
+      [
+       0.0,
+       0.00696,
+       0.00036
+      ],
+      [
+       0.0,
+       -0.00198,
+       -0.00179
+      ],
+      [
+       0.0,
+       -1e-05,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       -3e-05
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0029,
+       0.00044,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0029,
+       0.00044,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "thigh_min": [
+      [
+       0.00151,
+       0.00472,
+       -0.01201
+      ],
+      [
+       0.0,
+       -0.00231,
+       0.00126
+      ],
+      [
+       0.0,
+       4e-05,
+       2e-05
+      ],
+      [
+       0.0,
+       1e-05,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.00491,
+       0.00172,
+       -0.00113
+      ],
+      [
+       0.00097,
+       -8e-05,
+       -0.00107
+      ],
+      [
+       0.00026,
+       7e-05,
+       -0.00015
+      ],
+      [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.00491,
+       0.00172,
+       -0.00113
+      ],
+      [
+       -0.00097,
+       -8e-05,
+       -0.00107
+      ],
+      [
+       -0.00026,
+       7e-05,
+       -0.00015
+      ],
+      [
+       -0.0,
+       0.0,
+       -0.0
+      ]
+     ],
+     "thigh_max": [
+      [
+       -0.0007,
+       -0.00772,
+       0.04008
+      ],
+      [
+       0.0,
+       0.00654,
+       0.00045
+      ],
+      [
+       0.0,
+       -3e-05,
+       3e-05
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.01027,
+       0.00156,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       4e-05
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.01027,
+       0.00156,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       4e-05
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "upperArm_min": [
+      [
+       0.0,
+       1e-05,
+       0.0
+      ],
+      [
+       0.0,
+       -4e-05,
+       2e-05
+      ],
+      [
+       0.0,
+       0.00119,
+       2e-05
+      ],
+      [
+       0.0,
+       7e-05,
+       0.0
+      ],
+      [
+       0.0,
+       5e-05,
+       2e-05
+      ],
+      [
+       -4e-05,
+       -2e-05,
+       5e-05
+      ],
+      [
+       3e-05,
+       0.00011,
+       1e-05
+      ],
+      [
+       0.00022,
+       0.00054,
+       -3e-05
+      ],
+      [
+       6e-05,
+       0.00128,
+       -0.0001
+      ],
+      [
+       0.0,
+       8e-05,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1e-05,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       5e-05,
+       -0.00016,
+       -0.0001
+      ],
+      [
+       -0.00022,
+       0.00054,
+       -3e-05
+      ],
+      [
+       -6e-05,
+       0.00128,
+       -0.0001
+      ],
+      [
+       -0.0,
+       8e-05,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       1e-05,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "upperArm_max": [
+      [
+       -1e-05,
+       -3e-05,
+       -3e-05
+      ],
+      [
+       0.0,
+       0.00017,
+       1e-05
+      ],
+      [
+       0.0,
+       -0.00451,
+       0.00056
+      ],
+      [
+       0.0,
+       -1e-05,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0001,
+       0.00027,
+       -0.00025
+      ],
+      [
+       1e-05,
+       -0.00067,
+       -0.00038
+      ],
+      [
+       0.00026,
+       -5e-05,
+       0.0
+      ],
+      [
+       0.00018,
+       0.00033,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00022,
+       0.00012,
+       -0.00053
+      ],
+      [
+       -0.00026,
+       -5e-05,
+       0.0
+      ],
+      [
+       -0.00018,
+       0.00033,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "armLength_min": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.03879,
+       0.03879,
+       0.0
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       -0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.03879,
+       0.03879,
+       0.0
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.06066,
+       0.05951,
+       -0.03642
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "armLength_max": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.04247,
+       -0.04247,
+       0.0
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04247,
+       -0.04247,
+       0.0
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       -0.05946,
+       -0.06823,
+       0.04258
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "legLength_min": [
+      [
+       0.0,
+       -0.15248,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.06239,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.15636,
+       0.0
+      ],
+      [
+       0.0,
+       -0.06239,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "legLength_max": [
+      [
+       0.0,
+       0.18049,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.06993,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.18226,
+       0.0
+      ],
+      [
+       0.0,
+       0.06993,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ]
+     ],
+     "headWidth_min": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.00062,
+       -0.00018,
+       0.00043
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "headWidth_max": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00059,
+       0.00017,
+       -0.00041
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "breast_min": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "breast_max": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "keyJointDeltasNote": "per key (contract order), the displacement of every bone head (bones order) at key weight 1; head(w) = head + sum_k w_k * delta_k. Leg keys include the floor shift (soles stay at y = 0)"
+   },
+   "solve": {
+    "maxWeight": {
+     "headWidth": 1.6
+    },
+    "ignoreEffects": {
+     "chest": [
+      "breast_min",
+      "breast_max"
+     ],
+     "breast": [
+      "shoulderWidth_min",
+      "shoulderWidth_max",
+      "chest_min",
+      "chest_max",
+      "waist_min",
+      "waist_max",
+      "hips_min",
+      "hips_max",
+      "thigh_min",
+      "thigh_max",
+      "upperArm_min",
+      "upperArm_max",
+      "armLength_min",
+      "armLength_max",
+      "legLength_min",
+      "legLength_max",
+      "headWidth_min",
+      "headWidth_max"
+     ]
+    },
+    "note": "when solving, the listed keys' effect on the measurement is set to 0: Breasts never changes the ribcage and Chest is not fought by the breasts; the trunk keys' effect on the cup difference (waist_max raises the underbust by 33 cm at weight 1, more than the bust) is not compensated, so the Breasts slider is the cup difference the breast keys give on the Basis torso (WP12, see blender/README.md)"
+   },
+   "derived": [
+    {
+     "id": "bust",
+     "label": "Bust",
+     "unit": "cm",
+     "of": "chest",
+     "effects": "all",
+     "note": "full bust circumference = chest measurement predicted with every key effect, including the breast keys (not ignoring any)"
+    }
+   ]
+  },
+  "male": {
+   "model": "male.glb",
+   "baseStatureCm": 176.0,
+   "legStatureDeltaCm": {
+    "min": -16.68,
+    "max": 18.23
+   },
+   "vertexCount": 13380,
+   "sliders": [
+    {
+     "id": "height",
+     "label": "Height",
+     "unit": "cm",
+     "min": 155,
+     "default": 176,
+     "max": 205,
+     "kind": "scale",
+     "calibration": {
+      "measuredDefault": 176.0
+     }
+    },
+    {
+     "id": "shoulderWidth",
+     "label": "Shoulder width",
+     "unit": "cm",
+     "min": 42,
+     "default": 51,
+     "max": 64,
+     "kind": "morph",
+     "morphMin": "shoulderWidth_min",
+     "morphMax": "shoulderWidth_max",
+     "calibration": {
+      "measuredMin": 42.0,
+      "measuredDefault": 51.0,
+      "measuredMax": 64.0
+     }
+    },
+    {
+     "id": "chest",
+     "label": "Chest",
+     "unit": "cm",
+     "min": 82,
+     "default": 106,
+     "max": 145,
+     "kind": "morph",
+     "morphMin": "chest_min",
+     "morphMax": "chest_max",
+     "calibration": {
+      "measuredMin": 82.05,
+      "measuredDefault": 106.0,
+      "measuredMax": 144.97
+     }
+    },
+    {
+     "id": "waist",
+     "label": "Waist",
+     "unit": "cm",
+     "min": 66,
+     "default": 94,
+     "max": 145,
+     "kind": "morph",
+     "morphMin": "waist_min",
+     "morphMax": "waist_max",
+     "calibration": {
+      "measuredMin": 66.09,
+      "measuredDefault": 94.0,
+      "measuredMax": 145.02
+     }
+    },
+    {
+     "id": "hips",
+     "label": "Hips",
+     "unit": "cm",
+     "min": 82,
+     "default": 103,
+     "max": 140,
+     "kind": "morph",
+     "morphMin": "hips_min",
+     "morphMax": "hips_max",
+     "calibration": {
+      "measuredMin": 82.02,
+      "measuredDefault": 103.0,
+      "measuredMax": 139.99
+     }
+    },
+    {
+     "id": "thigh",
+     "label": "Thigh",
+     "unit": "cm",
+     "min": 46,
+     "default": 62,
+     "max": 85,
+     "kind": "morph",
+     "morphMin": "thigh_min",
+     "morphMax": "thigh_max",
+     "calibration": {
+      "measuredMin": 45.86,
+      "measuredDefault": 62.0,
+      "measuredMax": 85.0
+     }
+    },
+    {
+     "id": "upperArm",
+     "label": "Upper arm",
+     "unit": "cm",
+     "min": 24,
+     "default": 36,
+     "max": 50,
+     "kind": "morph",
+     "morphMin": "upperArm_min",
+     "morphMax": "upperArm_max",
+     "calibration": {
+      "measuredMin": 23.89,
+      "measuredDefault": 36.0,
+      "measuredMax": 49.86
+     }
+    },
+    {
+     "id": "armLength",
+     "label": "Arm length",
+     "unit": "cm",
+     "min": 49,
+     "default": 60,
+     "max": 72,
+     "kind": "morph",
+     "morphMin": "armLength_min",
+     "morphMax": "armLength_max",
+     "calibration": {
+      "measuredMin": 49.01,
+      "measuredDefault": 60.0,
+      "measuredMax": 72.01
+     }
+    },
+    {
+     "id": "legLength",
+     "label": "Leg length",
+     "unit": "cm",
+     "min": 68,
+     "default": 84,
+     "max": 102,
+     "kind": "morph",
+     "morphMin": "legLength_min",
+     "morphMax": "legLength_max",
+     "calibration": {
+      "measuredMin": 68.0,
+      "measuredDefault": 84.0,
+      "measuredMax": 102.0
+     }
+    },
+    {
+     "id": "headWidth",
+     "label": "Head size",
+     "unit": "cm",
+     "min": 13.5,
+     "default": 15.4,
+     "max": 17.5,
+     "kind": "morph",
+     "morphMin": "headWidth_min",
+     "morphMax": "headWidth_max",
+     "calibration": {
+      "measuredMin": 13.5,
+      "measuredDefault": 15.4,
+      "measuredMax": 17.5
+     }
+    }
+   ],
+   "landmarks": {
+    "note": "glTF coordinates (Y up, metres, body faces +Z); heights in cm above the soles",
+    "heightsCm": {
+     "chest": 128.26,
+     "waist": 106.07,
+     "hips": 91.89,
+     "thigh": 81.5
+    },
+    "shoulderJointHeightCm": 140.42,
+    "upperArmPlane": {
+     "origin": [
+      0.26862,
+      1.30549,
+      0.01695
+     ],
+     "normal": [
+      0.65866,
+      -0.75239,
+      -0.00846
+     ]
+    },
+    "points": {
+     "nipple": [
+      0.09979,
+      1.28259,
+      0.16065
+     ],
+     "navel": [
+      -0.00504,
+      1.06065,
+      0.16456
+     ],
+     "buttock": [
+      -0.06462,
+      0.9189,
+      -0.11724
+     ],
+     "acromion": [
+      0.15378,
+      1.47616,
+      0.00895
+     ],
+     "wrist": [
+      0.4894,
+      1.07169,
+      0.21708
+     ],
+     "shoulderJoint": [
+      0.18222,
+      1.40418,
+      0.01806
+     ],
+     "elbowJoint": [
+      0.35501,
+      1.20679,
+      0.01584
+     ],
+     "wristJoint": [
+      0.49358,
+      1.07326,
+      0.21566
+     ]
+    },
+    "headBandFromTopCm": [
+     2.0,
+     8.78
+    ],
+    "headBandRef": {
+     "point": [
+      0.0855,
+      1.65675,
+      0.04754
+     ],
+     "depthCm": 10.325,
+     "note": "round 6 / WP13: the band depths scale with this vertex's depth below the top of the head (top of the left ear) divided by depthCm, so the band follows the head-size keys"
+    }
+   },
+   "build": {
+    "mpfb": "MPFB2 build 20261010, HM08 base mesh",
+    "basis": {
+     "macro": {
+      "weight": 0.75,
+      "muscle": 0.3,
+      "gender": 1.0,
+      "age": 0.5,
+      "proportions": 0.5,
+      "height": 0.5
+     },
+     "scale": 1.0145552163329923,
+     "modifiers": {
+      "shoulderWidth": -0.5002297297468511,
+      "chest": 0.23321561183912168,
+      "waist": 0.2205674385038113,
+      "hips": 0.016456973256399155,
+      "thigh": 0.17326763493002506,
+      "upperArm": 0.37000162710402,
+      "armLength": 0.0984053722509462,
+      "legLength": 0.027032310297191903
+     }
+    },
+    "face": {
+     "method": "round 6 / WP13 sculpted-face mannequin head: the MakeHuman head with eyes closed, lips sealed, nostril and ear-canal dimples (SealOp); one linear map on every key offset",
+     "SEAL_EYE": {
+      "close_at": 0.3,
+      "span_u": 0.75,
+      "span_l": 0.45,
+      "r_fall": [
+       1.3,
+       1.75
+      ],
+      "x_pad": 0.004,
+      "ring": [
+       0.02,
+       0.0002
+      ],
+      "overlap": [
+       0.01,
+       6e-05
+      ],
+      "rings": 3,
+      "bag_r": 0.85,
+      "fill_f": 0.05,
+      "lid_t": 0.06,
+      "band": 0.25,
+      "corner": 0.003
+     },
+     "SEAL_MOUTH": {
+      "lift": 0.0025,
+      "recess": -0.0004,
+      "corner": 0.003,
+      "lift_corner": 0.012,
+      "rings": 3,
+      "tuck": 0.0002,
+      "back": 0.0015,
+      "back_dz": -0.0002,
+      "corner_smooth": [
+       0.008,
+       15
+      ]
+     },
+     "SEAL_CAVITY": {
+      "nostril": {
+       "depth": 0.002,
+       "esc": 0.75
+      },
+      "ear": {
+       "depth": 0.003,
+       "esc": 0.15
+      }
+     },
+     "treatedVertices": 1618,
+     "eyeball": {
+      "centre": [
+       0.0312,
+       -0.1281,
+       1.65
+      ],
+      "radiusCm": 1.62
+     },
+     "eye": {
+      "bag": 342,
+      "margin": 28,
+      "lid": 190,
+      "upperLidRotationDeg": 18.3,
+      "lowerLidRotationDeg": 7.8
+     },
+     "mouth": {
+      "bag": 376,
+      "contact": 38,
+      "halfWidthCm": 2.41,
+      "contactForwardMm": 3.44
+     },
+     "nostril": {
+      "vertices": 226,
+      "rings": 6
+     },
+     "earCanal": {
+      "vertices": 20
+     }
+    },
+    "keyRecipes": {
+     "shoulderWidth_min": {
+      "torso/measure-shoulder-dist-decr": 0.501,
+      "torso/torso-vshape-decr": 0.9909,
+      "arms/l-upperarm-shoulder-muscle-decr": 0.141,
+      "torso/torso-scale-horiz-decr": 0.3136
+     },
+     "shoulderWidth_max": {
+      "torso/measure-shoulder-dist-incr": 0.9288,
+      "torso/torso-vshape-incr": 0.996,
+      "arms/l-upperarm-shoulder-muscle-incr": 0.3581,
+      "torso/torso-scale-horiz-incr": 0.3189
+     },
+     "chest_min": {
+      "torso/measure-bust-circ-decr": 1.0,
+      "torso/measure-underbust-circ-decr": 0.5123,
+      "torso/torso-scale-depth-decr": 0.2531,
+      "thin[chestFront]": 3.0
+     },
+     "chest_max": {
+      "torso/measure-underbust-circ-incr": 1.2048,
+      "torso/torso-scale-horiz-incr": 0.6024,
+      "fat[chestFront]": 3.6144
+     },
+     "waist_min": {
+      "torso/measure-waist-circ-decr": 1.0975,
+      "stomach/stomach-pregnant-decr": 0.7682,
+      "thin[waist]": 2.195
+     },
+     "waist_max": {
+      "torso/measure-waist-circ-incr": 1.2744,
+      "stomach/stomach-pregnant-incr": 0.8921,
+      "fat[waist]": 2.5488
+     },
+     "hips_min": {
+      "torso/measure-hips-circ-decr": 1.1048,
+      "buttocks/buttocks-volume-decr": 1.1048,
+      "thin[hips]": 2.2097
+     },
+     "hips_max": {
+      "torso/measure-hips-circ-incr": 1.0043,
+      "buttocks/buttocks-volume-incr": 1.0043,
+      "fat[hips]": 2.5108
+     },
+     "thigh_min": {
+      "legs/measure-thigh-circ-decr": 0.81,
+      "thin[thigh]": 2.6999
+     },
+     "thigh_max": {
+      "legs/measure-thigh-circ-incr": 0.0777,
+      "fat[thigh]": 1.947
+     },
+     "upperArm_min": {
+      "arms/measure-upperarm-circ-decr": 0.7802,
+      "arms/l-upperarm-fat-decr": 0.4683,
+      "thin[upperArm]": 0.9321
+     },
+     "upperArm_max": {
+      "arms/measure-upperarm-circ-incr": 0.6169,
+      "arms/l-upperarm-fat-incr": 0.6169,
+      "fat[upperArm]": 2.0563
+     },
+     "armLength_min": {
+      "arms/measure-upperarm-length-decr": 1.2171,
+      "arms/measure-lowerarm-length-decr": 1.1332
+     },
+     "armLength_max": {
+      "arms/measure-upperarm-length-incr": 0.9246,
+      "arms/measure-lowerarm-length-incr": 0.8566
+     },
+     "legLength_min": {
+      "legs/measure-upperleg-height-decr": 1.3175,
+      "legs/measure-lowerleg-height-decr": 1.1117
+     },
+     "legLength_max": {
+      "legs/measure-upperleg-height-incr": 1.0676,
+      "legs/measure-lowerleg-height-incr": 0.851
+     },
+     "headWidth_min": {
+      "uniform head scale down [pivot, jaw-plane blend]": 0.1234
+     },
+     "headWidth_max": {
+      "uniform head scale up [pivot, jaw-plane blend]": 0.1364
+     }
+    },
+    "keyEffectCm": {
+     "shoulderWidth_min": {
+      "height": 0.0,
+      "shoulderWidth": -9.0,
+      "chest": -8.35,
+      "waist": -2.67,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": -0.5,
+      "armLength": -0.23,
+      "legLength": 0.0,
+      "headWidth": 0.0
+     },
+     "shoulderWidth_max": {
+      "height": 0.0,
+      "shoulderWidth": 13.0,
+      "chest": 13.41,
+      "waist": -0.1,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": 0.85,
+      "armLength": 0.49,
+      "legLength": 0.0,
+      "headWidth": 0.0
+     },
+     "chest_min": {
+      "height": -0.0,
+      "shoulderWidth": -0.59,
+      "chest": -23.95,
+      "waist": -4.55,
+      "hips": -1.7,
+      "thigh": -0.25,
+      "upperArm": -0.33,
+      "armLength": 0.26,
+      "legLength": 0.02,
+      "headWidth": 0.0
+     },
+     "chest_max": {
+      "height": 0.0,
+      "shoulderWidth": 5.17,
+      "chest": 38.97,
+      "waist": 10.38,
+      "hips": 2.96,
+      "thigh": 0.53,
+      "upperArm": 0.82,
+      "armLength": 0.06,
+      "legLength": -0.28,
+      "headWidth": -0.0
+     },
+     "waist_min": {
+      "height": 0.0,
+      "shoulderWidth": -0.03,
+      "chest": -5.89,
+      "waist": -27.91,
+      "hips": -7.37,
+      "thigh": -1.11,
+      "upperArm": -0.06,
+      "armLength": 0.01,
+      "legLength": 0.39,
+      "headWidth": 0.0
+     },
+     "waist_max": {
+      "height": 0.0,
+      "shoulderWidth": 0.05,
+      "chest": 10.75,
+      "waist": 51.02,
+      "hips": 24.34,
+      "thigh": 1.91,
+      "upperArm": 0.06,
+      "armLength": -0.01,
+      "legLength": -0.98,
+      "headWidth": 0.0
+     },
+     "hips_min": {
+      "height": -0.0,
+      "shoulderWidth": -0.0,
+      "chest": -1.16,
+      "waist": -10.94,
+      "hips": -20.98,
+      "thigh": -5.15,
+      "upperArm": -0.0,
+      "armLength": 0.0,
+      "legLength": 0.93,
+      "headWidth": 0.0
+     },
+     "hips_max": {
+      "height": -0.0,
+      "shoulderWidth": 0.0,
+      "chest": 1.86,
+      "waist": 16.33,
+      "hips": 36.99,
+      "thigh": 12.5,
+      "upperArm": 0.0,
+      "armLength": -0.0,
+      "legLength": -2.07,
+      "headWidth": 0.0
+     },
+     "thigh_min": {
+      "height": -0.0,
+      "shoulderWidth": -0.0,
+      "chest": -0.02,
+      "waist": -5.42,
+      "hips": -15.11,
+      "thigh": -16.14,
+      "upperArm": 0.0,
+      "armLength": 0.0,
+      "legLength": 2.26,
+      "headWidth": 0.0
+     },
+     "thigh_max": {
+      "height": -0.0,
+      "shoulderWidth": 0.0,
+      "chest": 0.02,
+      "waist": 4.77,
+      "hips": 10.93,
+      "thigh": 23.0,
+      "upperArm": -0.0,
+      "armLength": -0.0,
+      "legLength": -4.06,
+      "headWidth": 0.0
+     },
+     "upperArm_min": {
+      "height": -0.0,
+      "shoulderWidth": -2.14,
+      "chest": -0.76,
+      "waist": -0.01,
+      "hips": -0.0,
+      "thigh": -0.0,
+      "upperArm": -12.11,
+      "armLength": -0.18,
+      "legLength": 0.0,
+      "headWidth": 0.0
+     },
+     "upperArm_max": {
+      "height": 0.0,
+      "shoulderWidth": 2.88,
+      "chest": 2.45,
+      "waist": 0.02,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": 13.85,
+      "armLength": 0.61,
+      "legLength": -0.0,
+      "headWidth": -0.0
+     },
+     "armLength_min": {
+      "height": 0.0,
+      "shoulderWidth": 0.12,
+      "chest": -0.02,
+      "waist": 0.0,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": -1.08,
+      "armLength": -10.99,
+      "legLength": 0.0,
+      "headWidth": 0.0
+     },
+     "armLength_max": {
+      "height": 0.0,
+      "shoulderWidth": 0.82,
+      "chest": 0.02,
+      "waist": 0.0,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": 0.04,
+      "armLength": 12.01,
+      "legLength": 0.0,
+      "headWidth": 0.0
+     },
+     "legLength_min": {
+      "height": -16.68,
+      "shoulderWidth": -33.32,
+      "chest": -7.69,
+      "waist": 6.33,
+      "hips": -9.06,
+      "thigh": 13.44,
+      "upperArm": 92.58,
+      "armLength": 0.0,
+      "legLength": -16.0,
+      "headWidth": 0.0
+     },
+     "legLength_max": {
+      "height": 18.23,
+      "shoulderWidth": 29.02,
+      "chest": -12.18,
+      "waist": 9.88,
+      "hips": -42.83,
+      "thigh": -6.64,
+      "upperArm": -5.29,
+      "armLength": 0.0,
+      "legLength": 18.0,
+      "headWidth": 0.0
+     },
+     "headWidth_min": {
+      "height": -2.43,
+      "shoulderWidth": 0.0,
+      "chest": 0.0,
+      "waist": 0.0,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": 0.0,
+      "armLength": 0.0,
+      "legLength": 0.0,
+      "headWidth": -1.9
+     },
+     "headWidth_max": {
+      "height": 2.69,
+      "shoulderWidth": 0.0,
+      "chest": 0.0,
+      "waist": 0.0,
+      "hips": 0.0,
+      "thigh": 0.0,
+      "upperArm": 0.0,
+      "armLength": 0.0,
+      "legLength": 0.0,
+      "headWidth": 2.1
+     }
+    },
+    "headWidth": {
+     "method": "round 6 / WP13: head-size keys = uniform scale of the whole head about the pivot (midpoint of menton and nape), D = w (V - pivot), w = C2 smootherstep from 1.0 cm below the jaw plane (0, the neck does not change) to 2.5 cm above it (1); the Basis head breadth is calibrated with MakeHuman's head-scale-horiz-incr (x only)",
+     "label": "Head size (measured as head breadth)",
+     "targets": {
+      "incr": "head/head-scale-horiz-incr",
+      "decr": "head/head-scale-horiz-decr"
+     },
+     "HEAD_SIZE": {
+      "below": 0.01,
+      "above": 0.025,
+      "band_k": 0.85,
+      "cap": 0.3
+     },
+     "measurementBandFromTopCm": [
+      2.0,
+      8.78
+     ],
+     "earTopFromTopCm": 10.33,
+     "jawPlane": {
+      "menton": [
+       0.0,
+       1.53304,
+       0.1407
+      ],
+      "nape": [
+       0.0,
+       1.59251,
+       -0.02474
+      ],
+      "note": "plane through these two points parallel to the x axis"
+     },
+     "pivot": [
+      0.0,
+      1.56277,
+      0.05798
+     ],
+     "bodyVerticesMoved": 4051,
+     "basis": {
+      "measuredBeforeCm": 14.715,
+      "target": "head/head-scale-horiz-incr (x only)",
+      "weight": 0.23763,
+      "measuredCm": 15.4
+     },
+     "keys": {
+      "headWidth_min": {
+       "scale": 0.8766,
+       "maxMoveBelowBlendM": 1.734723475976807e-18,
+       "maxMoveCm": 2.455,
+       "statureCm": -2.43
+      },
+      "headWidth_max": {
+       "scale": 1.1364,
+       "maxMoveBelowBlendM": 1.734723475976807e-18,
+       "maxMoveCm": 2.713,
+       "statureCm": 2.69
+      }
+     }
+    },
+    "wp10": {
+     "backMoveCm": {
+      "chest_max": [
+       1.14,
+       0.22
+      ],
+      "chest_min": [
+       -0.35,
+       1.21
+      ],
+      "waist_max": [
+       7.36,
+       -0.22
+      ],
+      "waist_min": [
+       -0.16,
+       5.67
+      ],
+      "hips_max": [
+       2.99,
+       -0.02
+      ]
+     },
+     "backMoveNote": "max [backward, forward] move of the back surface (waist .. shoulders, |x| < 12 cm, posterior) at key weight 1",
+     "CHEST": {
+      "front_pow": 1.0,
+      "side": {
+       "female": 0.85,
+       "male": 0.7
+      },
+      "smooth": {
+       "female": 400,
+       "male": 400
+      },
+      "cup_cap": 0.4,
+      "fat_cap": 3.0,
+      "back_limit": {
+       "female": 0.01,
+       "male": 0.012
+      },
+      "guard_y": [
+       -0.03,
+       0.02
+      ],
+      "guard_below": 0.08,
+      "guard_arm": 0.5,
+      "guard_smooth": 10,
+      "guard_sat": 0.85,
+      "down": {
+       "female": 0.5
+      },
+      "fem_drop": [
+       "torso/measure-bust-circ-incr",
+       "torso/measure-bust-circ-decr"
+      ],
+      "fem_caps": {
+       "torso/measure-underbust-circ-incr": 1.5
+      }
+     }
+    }
+   },
+   "skeleton": {
+    "rig": "MPFB2 built-in rig 'mixamo' + weights.mixamo.json (CC0), 52 bones incl. fingers",
+    "frames": "world-aligned: every joint's rest rotation is identity; joint rest translation = head - parent head (root Hips: its head); inverse bind matrix = translate(-head). Clip rotations are local rotations in these frames (see blender/README.md, 'Skeleton')",
+    "units": "glTF coordinates: metres, Y up, body faces +Z, +X = body's left; heads at Basis, root scale 1",
+    "bones": [
+     {
+      "name": "Hips",
+      "parent": null,
+      "head": [
+       -0.00108,
+       0.97984,
+       0.00346
+      ]
+     },
+     {
+      "name": "Spine",
+      "parent": "Hips",
+      "head": [
+       0.0,
+       1.08108,
+       0.01915
+      ]
+     },
+     {
+      "name": "Spine1",
+      "parent": "Spine",
+      "head": [
+       0.0,
+       1.17812,
+       0.00311
+      ]
+     },
+     {
+      "name": "Spine2",
+      "parent": "Spine1",
+      "head": [
+       0.0,
+       1.30006,
+       -0.05045
+      ]
+     },
+     {
+      "name": "Neck",
+      "parent": "Spine2",
+      "head": [
+       0.0,
+       1.50992,
+       0.01167
+      ]
+     },
+     {
+      "name": "Head",
+      "parent": "Neck",
+      "head": [
+       0.00285,
+       1.55249,
+       0.0187
+      ]
+     },
+     {
+      "name": "LeftShoulder",
+      "parent": "Spine2",
+      "head": [
+       0.06518,
+       1.47537,
+       0.01387
+      ]
+     },
+     {
+      "name": "LeftArm",
+      "parent": "LeftShoulder",
+      "head": [
+       0.18222,
+       1.40418,
+       0.01806
+      ]
+     },
+     {
+      "name": "LeftForeArm",
+      "parent": "LeftArm",
+      "head": [
+       0.35501,
+       1.20679,
+       0.01584
+      ]
+     },
+     {
+      "name": "LeftHand",
+      "parent": "LeftForeArm",
+      "head": [
+       0.49358,
+       1.07326,
+       0.21566
+      ]
+     },
+     {
+      "name": "LeftHandIndex1",
+      "parent": "LeftHand",
+      "head": [
+       0.52406,
+       1.03198,
+       0.32231
+      ]
+     },
+     {
+      "name": "LeftHandIndex2",
+      "parent": "LeftHandIndex1",
+      "head": [
+       0.52774,
+       1.01608,
+       0.34599
+      ]
+     },
+     {
+      "name": "LeftHandIndex3",
+      "parent": "LeftHandIndex2",
+      "head": [
+       0.52717,
+       0.99865,
+       0.36495
+      ]
+     },
+     {
+      "name": "LeftHandMiddle1",
+      "parent": "LeftHand",
+      "head": [
+       0.54224,
+       1.01897,
+       0.30329
+      ]
+     },
+     {
+      "name": "LeftHandMiddle2",
+      "parent": "LeftHandMiddle1",
+      "head": [
+       0.5503,
+       0.99112,
+       0.32699
+      ]
+     },
+     {
+      "name": "LeftHandMiddle3",
+      "parent": "LeftHandMiddle2",
+      "head": [
+       0.5533,
+       0.96814,
+       0.34678
+      ]
+     },
+     {
+      "name": "LeftHandPinky1",
+      "parent": "LeftHand",
+      "head": [
+       0.55234,
+       0.99947,
+       0.26309
+      ]
+     },
+     {
+      "name": "LeftHandPinky2",
+      "parent": "LeftHandPinky1",
+      "head": [
+       0.55892,
+       0.97869,
+       0.2723
+      ]
+     },
+     {
+      "name": "LeftHandPinky3",
+      "parent": "LeftHandPinky2",
+      "head": [
+       0.56084,
+       0.96293,
+       0.2792
+      ]
+     },
+     {
+      "name": "LeftHandRing1",
+      "parent": "LeftHand",
+      "head": [
+       0.55075,
+       1.00996,
+       0.28444
+      ]
+     },
+     {
+      "name": "LeftHandRing2",
+      "parent": "LeftHandRing1",
+      "head": [
+       0.5611,
+       0.9834,
+       0.30104
+      ]
+     },
+     {
+      "name": "LeftHandRing3",
+      "parent": "LeftHandRing2",
+      "head": [
+       0.56593,
+       0.96075,
+       0.31599
+      ]
+     },
+     {
+      "name": "LeftHandThumb1",
+      "parent": "LeftHand",
+      "head": [
+       0.49461,
+       1.06643,
+       0.26497
+      ]
+     },
+     {
+      "name": "LeftHandThumb2",
+      "parent": "LeftHandThumb1",
+      "head": [
+       0.47162,
+       1.05779,
+       0.28863
+      ]
+     },
+     {
+      "name": "LeftHandThumb3",
+      "parent": "LeftHandThumb2",
+      "head": [
+       0.45781,
+       1.04363,
+       0.32394
+      ]
+     },
+     {
+      "name": "RightShoulder",
+      "parent": "Spine2",
+      "head": [
+       -0.06429,
+       1.47015,
+       0.01305
+      ]
+     },
+     {
+      "name": "RightArm",
+      "parent": "RightShoulder",
+      "head": [
+       -0.18222,
+       1.40418,
+       0.01806
+      ]
+     },
+     {
+      "name": "RightForeArm",
+      "parent": "RightArm",
+      "head": [
+       -0.35501,
+       1.20679,
+       0.01584
+      ]
+     },
+     {
+      "name": "RightHand",
+      "parent": "RightForeArm",
+      "head": [
+       -0.49358,
+       1.07326,
+       0.21566
+      ]
+     },
+     {
+      "name": "RightHandIndex1",
+      "parent": "RightHand",
+      "head": [
+       -0.52406,
+       1.03198,
+       0.32231
+      ]
+     },
+     {
+      "name": "RightHandIndex2",
+      "parent": "RightHandIndex1",
+      "head": [
+       -0.52774,
+       1.01608,
+       0.34599
+      ]
+     },
+     {
+      "name": "RightHandIndex3",
+      "parent": "RightHandIndex2",
+      "head": [
+       -0.52717,
+       0.99865,
+       0.36495
+      ]
+     },
+     {
+      "name": "RightHandMiddle1",
+      "parent": "RightHand",
+      "head": [
+       -0.54224,
+       1.01897,
+       0.30329
+      ]
+     },
+     {
+      "name": "RightHandMiddle2",
+      "parent": "RightHandMiddle1",
+      "head": [
+       -0.5503,
+       0.99112,
+       0.32699
+      ]
+     },
+     {
+      "name": "RightHandMiddle3",
+      "parent": "RightHandMiddle2",
+      "head": [
+       -0.5533,
+       0.96814,
+       0.34678
+      ]
+     },
+     {
+      "name": "RightHandPinky1",
+      "parent": "RightHand",
+      "head": [
+       -0.55234,
+       0.99947,
+       0.26309
+      ]
+     },
+     {
+      "name": "RightHandPinky2",
+      "parent": "RightHandPinky1",
+      "head": [
+       -0.55892,
+       0.97869,
+       0.2723
+      ]
+     },
+     {
+      "name": "RightHandPinky3",
+      "parent": "RightHandPinky2",
+      "head": [
+       -0.56084,
+       0.96293,
+       0.2792
+      ]
+     },
+     {
+      "name": "RightHandRing1",
+      "parent": "RightHand",
+      "head": [
+       -0.55075,
+       1.00996,
+       0.28444
+      ]
+     },
+     {
+      "name": "RightHandRing2",
+      "parent": "RightHandRing1",
+      "head": [
+       -0.5611,
+       0.9834,
+       0.30104
+      ]
+     },
+     {
+      "name": "RightHandRing3",
+      "parent": "RightHandRing2",
+      "head": [
+       -0.56593,
+       0.96075,
+       0.31599
+      ]
+     },
+     {
+      "name": "RightHandThumb1",
+      "parent": "RightHand",
+      "head": [
+       -0.49461,
+       1.06643,
+       0.26497
+      ]
+     },
+     {
+      "name": "RightHandThumb2",
+      "parent": "RightHandThumb1",
+      "head": [
+       -0.47162,
+       1.05779,
+       0.28863
+      ]
+     },
+     {
+      "name": "RightHandThumb3",
+      "parent": "RightHandThumb2",
+      "head": [
+       -0.45781,
+       1.04363,
+       0.32394
+      ]
+     },
+     {
+      "name": "LeftUpLeg",
+      "parent": "Hips",
+      "head": [
+       0.10868,
+       0.93183,
+       -0.00392
+      ]
+     },
+     {
+      "name": "LeftLeg",
+      "parent": "LeftUpLeg",
+      "head": [
+       0.15429,
+       0.51406,
+       0.02733
+      ]
+     },
+     {
+      "name": "LeftFoot",
+      "parent": "LeftLeg",
+      "head": [
+       0.2017,
+       0.07254,
+       0.01527
+      ]
+     },
+     {
+      "name": "LeftToeBase",
+      "parent": "LeftFoot",
+      "head": [
+       0.19891,
+       0.02983,
+       0.16055
+      ]
+     },
+     {
+      "name": "RightUpLeg",
+      "parent": "Hips",
+      "head": [
+       -0.10868,
+       0.93183,
+       -0.00392
+      ]
+     },
+     {
+      "name": "RightLeg",
+      "parent": "RightUpLeg",
+      "head": [
+       -0.15429,
+       0.51406,
+       0.02733
+      ]
+     },
+     {
+      "name": "RightFoot",
+      "parent": "RightLeg",
+      "head": [
+       -0.2017,
+       0.07254,
+       0.01527
+      ]
+     },
+     {
+      "name": "RightToeBase",
+      "parent": "RightFoot",
+      "head": [
+       -0.19891,
+       0.02983,
+       0.16055
+      ]
+     }
+    ],
+    "keyJointDeltas": {
+     "shoulderWidth_min": [
+      [
+       0.00051,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.00111,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00046,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00196,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04433,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.00843,
+       0.0,
+       0.0
+      ],
+      [
+       0.04433,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.04446,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "shoulderWidth_max": [
+      [
+       -6e-05,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.00111,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.00013,
+       0.0,
+       0.0
+      ],
+      [
+       0.00073,
+       0.0,
+       0.0
+      ],
+      [
+       0.06129,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00906,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06129,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       -0.06151,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "chest_min": [
+      [
+       0.00018,
+       -0.00022,
+       0.0027
+      ],
+      [
+       0.0,
+       -0.0058,
+       0.00348
+      ],
+      [
+       0.0,
+       0.00032,
+       -0.00367
+      ],
+      [
+       0.0,
+       -0.0,
+       0.00207
+      ],
+      [
+       0.0,
+       -0.0,
+       0.00153
+      ],
+      [
+       -0.00019,
+       -0.00061,
+       0.00152
+      ],
+      [
+       -0.00088,
+       -0.00038,
+       -1e-05
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.00347,
+       -0.00269,
+       0.00267
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.00045,
+       0.0016,
+       -0.00114
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.00045,
+       0.0016,
+       -0.00114
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ]
+     ],
+     "chest_max": [
+      [
+       -0.00098,
+       -0.00225,
+       -0.00027
+      ],
+      [
+       0.0,
+       0.01406,
+       -0.00395
+      ],
+      [
+       0.0,
+       -0.00125,
+       0.01169
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.00058,
+       0.00361,
+       0.00349
+      ],
+      [
+       0.00293,
+       0.0014,
+       0.00933
+      ],
+      [
+       0.02063,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00912,
+       0.01021,
+       0.00429
+      ],
+      [
+       -0.02063,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0209,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00215,
+       -0.0077,
+       0.00549
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.00215,
+       -0.0077,
+       0.00549
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "waist_min": [
+      [
+       0.00178,
+       -0.00171,
+       0.0253
+      ],
+      [
+       0.0,
+       -0.00778,
+       0.01091
+      ],
+      [
+       0.0,
+       -0.00039,
+       0.00554
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -1e-05,
+       -1e-05,
+       2e-05
+      ],
+      [
+       0.0,
+       -0.0,
+       -1e-05
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       7e-05,
+       -0.00012,
+       0.00024
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.00074,
+       0.00264,
+       -0.00188
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00074,
+       0.00264,
+       -0.00188
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "waist_max": [
+      [
+       -0.00195,
+       -0.00955,
+       -0.02947
+      ],
+      [
+       0.0,
+       0.01817,
+       -0.01188
+      ],
+      [
+       0.0,
+       0.00032,
+       -6e-05
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       1e-05,
+       3e-05,
+       -0.0
+      ],
+      [
+       3e-05,
+       3e-05,
+       9e-05
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00012,
+       0.00037,
+       -0.0001
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00342,
+       -0.01224,
+       0.00872
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.00342,
+       -0.01224,
+       0.00872
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "hips_min": [
+      [
+       -0.00051,
+       0.00308,
+       0.00054
+      ],
+      [
+       0.0,
+       -0.00443,
+       0.00235
+      ],
+      [
+       0.0,
+       -0.0003,
+       0.00082
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -1e-05,
+       1e-05
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.00097,
+       0.00348,
+       -0.00248
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.00097,
+       0.00348,
+       -0.00248
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ]
+     ],
+     "hips_max": [
+      [
+       0.00132,
+       -0.01322,
+       0.00744
+      ],
+      [
+       0.0,
+       0.01023,
+       -0.00233
+      ],
+      [
+       0.0,
+       -0.00066,
+       0.00086
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -1e-05,
+       2e-05,
+       -0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.00442,
+       -0.01584,
+       0.01129
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.00442,
+       -0.01584,
+       0.01129
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ]
+     ],
+     "thigh_min": [
+      [
+       -0.00074,
+       0.01047,
+       -0.0064
+      ],
+      [
+       0.0,
+       -0.00245,
+       0.0013
+      ],
+      [
+       0.0,
+       6e-05,
+       7e-05
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.00229,
+       0.00821,
+       -0.00585
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.00229,
+       0.00821,
+       -0.00585
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ]
+     ],
+     "thigh_max": [
+      [
+       0.00062,
+       -0.02095,
+       0.01814
+      ],
+      [
+       0.0,
+       0.00356,
+       -0.00078
+      ],
+      [
+       0.0,
+       -0.00022,
+       0.00016
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       -0.00653,
+       -0.02341,
+       0.01668
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.00653,
+       -0.02341,
+       0.01668
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ]
+     ],
+     "upperArm_min": [
+      [
+       0.0,
+       0.0,
+       1e-05
+      ],
+      [
+       0.0,
+       -2e-05,
+       1e-05
+      ],
+      [
+       0.0,
+       0.0007,
+       0.00037
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -2e-05,
+       -5e-05,
+       4e-05
+      ],
+      [
+       2e-05,
+       -1e-05,
+       -7e-05
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.00017,
+       -0.00036,
+       0.00013
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "upperArm_max": [
+      [
+       -1e-05,
+       -1e-05,
+       -2e-05
+      ],
+      [
+       0.0,
+       9e-05,
+       -2e-05
+      ],
+      [
+       0.0,
+       -0.00122,
+       0.0007
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       8e-05,
+       6e-05,
+       0.00015
+      ],
+      [
+       0.00033,
+       0.0003,
+       0.00098
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.00072,
+       0.00209,
+       0.00137
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "armLength_min": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04235,
+       0.04235,
+       0.0
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       -0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.04235,
+       0.04235,
+       0.0
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.06638,
+       0.06512,
+       -0.04001
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "armLength_max": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.04625,
+       -0.04625,
+       0.0
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.04625,
+       -0.04625,
+       0.0
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       -0.06476,
+       -0.07432,
+       0.04641
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "legLength_min": [
+      [
+       0.0,
+       -0.16265,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.06655,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.16679,
+       0.0
+      ],
+      [
+       0.0,
+       -0.06655,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "legLength_max": [
+      [
+       0.0,
+       0.18048,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.06993,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.18225,
+       0.0
+      ],
+      [
+       0.0,
+       0.06993,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ]
+     ],
+     "headWidth_min": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "headWidth_max": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       -0.0,
+       0.0,
+       -0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "keyJointDeltasNote": "per key (contract order), the displacement of every bone head (bones order) at key weight 1; head(w) = head + sum_k w_k * delta_k. Leg keys include the floor shift (soles stay at y = 0)"
+   },
+   "solve": {
+    "maxWeight": {
+     "headWidth": 1.6
+    }
+   }
+  }
+ }
+}

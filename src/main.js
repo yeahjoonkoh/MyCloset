@@ -1,0 +1,405 @@
+// App controller: loads bodies.json + estimator.json, keeps the input / slider state, runs the
+// estimator and the coupled solver, and drives the mannequin and the panel.
+
+import { Mannequin, loadGlb } from './mannequin.js';
+import { Animator, ANIM_FILE, CLIP_NAMES, clipType } from './animation.js';
+import { clearanceAngles, CLEARANCE, ArmFit, ARM_FIT } from './clearance.js';
+import { Jiggle } from './jiggle.js';
+import { Garment } from './garment.js';
+import { createClothing } from './garmentUi.js';
+import { Stitched } from './cloth/stitched.js';
+import { createPatternView, patternQa } from './patternView.js';
+import { createQa } from './qa.js';
+import { createScene } from './scene.js';
+import { createPanel } from './ui.js';
+import { estimate, bmiOf } from './estimator.js';
+import { prepareBody, solveBody } from './solver.js';
+import './style.css';
+
+const BASE = new URL('mannequin/', window.location.href);
+const WARN_CM = 0.25; // residual above which the "outside what the body can do" line shows
+
+/** Fetch JSON strictly: Vite answers missing files with 200 + index.html, so check the type. */
+async function loadJson(name, base = BASE) {
+  const url = new URL(name, base).href;
+  let res;
+  try {
+    res = await fetch(url);
+  } catch (err) {
+    throw new Error(`${name}: ${err.message}`);
+  }
+  const type = res.headers.get('content-type') || '';
+  if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
+  if (type.includes('text/html')) throw new Error(`${name}: file not found`);
+  try {
+    return await res.json();
+  } catch {
+    throw new Error(`${name}: invalid JSON`);
+  }
+}
+
+const viewport = document.getElementById('viewport');
+const panelEl = document.getElementById('panel');
+const { renderer, scene, camera, controls, frame } = createScene(viewport);
+const mannequin = new Mannequin();
+scene.add(mannequin.root);
+
+const state = { sex: 'female', heightCm: 163, weightKg: 68, values: {}, manual: new Set() };
+let bodies = null;
+let est = null;
+let model = null;      // prepareBody() of the current sex
+let body = null;       // bodies.json entry of the current sex
+let solution = null;
+let sexRequest = 0;
+let animator = null;   // null until animations_mixamo.glb is loaded (the body works without it)
+let armFit = null;     // geometric arm-hang fit (clearance.js), with its own sampler skeleton
+let armDirty = false;
+
+/** Re-fit the arm hang to the current body if a solve happened since the last fit. */
+function fitArms() {
+  if (!armDirty || !animator || !mannequin.mesh) return;
+  armDirty = false;
+  // WP17: with the shirt on, the arms hang clear of the shirt (cloth positions where covered)
+  const arm = armFit.fit({ mesh: mannequin.mesh, skel: mannequin.skel, rest: garment?.dressedRest ?? mannequin.restPositions,
+    heads: mannequin.heads, leg: animator.angles.leg, scale: solution.scale, clips: animator.clipsFor(state.sex) });
+  animator.setBody(mannequin.head('Hips'), { arm, leg: animator.angles.leg });
+}
+const jiggle = new Jiggle(); // soft-tissue secondary motion (jiggle.js)
+let garment = null;    // WP17 true-to-size T-shirt (garment.js); null if its data failed to load
+let clothing = null;   // its panel block (garmentUi.js)
+let patternView = null; // WP19 flat sewing pattern overlay (patternView.js)
+let stitched = null;   // WP20 sewn + draped shirt (cloth/stitched.js)
+
+/** WP20: refresh the stitched-mode part of the Clothing block. */
+function syncStitched() {
+  if (!stitched || !clothing) return;
+  clothing.setStitched({ mode: stitched.mode, hd: stitched.hd, status: stitched.status, busy: stitched.busy,
+    clipPlaying: Boolean(animator?.playing && animator.selected), strain: stitched.regionStrain() });
+}
+
+/** Recompute the shirt if the body or the size changed (at most once per frame); refresh its readout. */
+function refreshGarment() {
+  if (!garment || !mannequin.mesh || !solution) return;
+  const did = garment.refresh({ rest: mannequin.restPositions, normals: mannequin.restNormals,
+    heads: mannequin.headsByName, scale: solution.scale, solution });
+  if (did) {
+    armDirty = true; // the arm hang is fitted to the dressed body
+    clothing?.update(garment.report());
+  }
+}
+
+const panel = createPanel(panelEl, {
+  onSex: (sex) => { if (sex !== state.sex || !body) setSex(sex); },
+  onInput: (id, v) => {
+    if (id === 'height') state.heightCm = v; else state.weightKg = v;
+    update();
+    if (id === 'height') frame(v / 100); // keep the whole body in view (view direction kept)
+  },
+  onMeasure: (id, v) => {
+    state.values[id] = v;
+    state.manual.add(id);
+    update({ reestimate: false });
+  },
+  onRevert: (id) => { state.manual.delete(id); update(); },
+  onReestimate: () => { state.manual.clear(); update(); },
+  onReset: () => { resetInputs(); update(); frame(state.heightCm / 100); },
+  onClip: (id) => { if (!animator?.playing) jiggle.skip(); animator?.select(id); syncAnim(); },
+  onPlay: () => { animator?.setPlaying(!animator.playing); syncAnim(); },
+  onSoft: (on) => { jiggle.setEnabled(on); panel.setSoft(jiggle.enabled); },
+});
+
+function syncAnim() {
+  if (animator) panel.setAnimation({ clip: clipType(animator.selected), playing: animator.playing });
+  syncStitched();
+}
+
+const morphSliders = () => body.sliders.filter((s) => s.kind === 'morph');
+
+/** Panel order: bodies.json order, except a slider with `panelAfter` follows that slider (WP12). */
+function panelSliders() {
+  const list = morphSliders().filter((s) => !s.panelAfter);
+  for (const s of morphSliders().filter((x) => x.panelAfter)) {
+    let i = list.findIndex((x) => x.id === s.panelAfter);
+    while (i >= 0 && i + 1 < list.length && list[i + 1].panelAfter === s.panelAfter) i++;
+    list.splice(i < 0 ? list.length : i + 1, 0, s);
+  }
+  return list;
+}
+
+/** Derived read-outs (e.g. Bust) are shown after the last row of the group they belong to. */
+function derivedConfig(order) {
+  return (body.derived ?? []).map((d) => {
+    let after = d.of;
+    for (const s of order) if (s.panelAfter === d.of) after = s.id;
+    return { ...d, after };
+  });
+}
+
+function panelConfig() {
+  const h = body.sliders.find((s) => s.id === 'height');
+  const [wMin, wMax] = est.inputRange[state.sex].weightKg;
+  const sliders = panelSliders();
+  return { sex: state.sex, height: { min: h.min, max: h.max }, weight: { min: wMin, max: wMax }, sliders, derived: derivedConfig(sliders) };
+}
+
+function resetInputs() {
+  const d = est.defaults[state.sex];
+  state.heightCm = d.heightCm;
+  state.weightKg = d.weightKg;
+  state.manual.clear();
+}
+
+/** Estimator -> every slider that is not manually edited (clamped to range, 0.1 cm). */
+function reestimateValues() {
+  const { values } = estimate(est, state.sex, body, state.heightCm, state.weightKg);
+  for (const s of morphSliders()) {
+    if (!state.manual.has(s.id)) state.values[s.id] = Math.round(values[s.id] * 10) / 10;
+  }
+}
+
+/** Re-estimate (non-manual sliders), solve, apply, refresh the panel. */
+function update({ reestimate = true } = {}) {
+  if (!body) return;
+  if (reestimate) reestimateValues();
+  solution = solveBody(model, state.heightCm, state.values);
+  mannequin.apply(solution);
+  if (animator) {
+    // Leg clearance from the solved measurements at root scale 1; arm hang fitted to the geometry.
+    const m1 = Object.fromEntries(model.ids.map((id) => [id, solution.predicted[id] / solution.scale]));
+    const { leg } = clearanceAngles(model.basis, m1);
+    animator.setBody(mannequin.head('Hips'), { arm: animator.angles.arm, leg });
+    armDirty = true; // the geometric fit (~30-70 ms) runs at most once per frame, see fitArms()
+  }
+  jiggle.setBody(solution.influences);
+  garment?.markBodyDirty();
+  for (const s of morphSliders()) {
+    panel.setValue(s.id, state.values[s.id]);
+    panel.setManual(s.id, state.manual.has(s.id));
+  }
+  for (const [id, cm] of Object.entries(solution.derived)) panel.setDerived(id, cm);
+  panel.setValue('height', state.heightCm);
+  panel.setValue('weight', state.weightKg);
+  panel.setBmi(bmiOf(state.heightCm, state.weightKg));
+  const lines = morphSliders()
+    .filter((s) => Math.abs(solution.residual[s.id]) > WARN_CM)
+    .map((s) => `${s.label.toLowerCase()} ${solution.predicted[s.id].toFixed(1)} (asked ${state.values[s.id].toFixed(1)})`);
+  panel.setWarning(lines);
+  document.body.dataset.clamped = String(solution.clamped.length);
+}
+
+async function setSex(sex) {
+  if (!bodies?.bodies[sex]) return;
+  const request = ++sexRequest;
+  panel.setBusy(true);
+  panel.setError('');
+  const next = bodies.bodies[sex];
+  try {
+    await mannequin.show(sex, new URL(next.model, BASE).href, prepareBody(next).keys.flatMap((k) => [k.min, k.max]), next);
+  } catch (err) {
+    if (request !== sexRequest) return;
+    panel.setError(`Could not load the ${sex} body: ${err.message}`);
+    panel.setBusy(false);
+    console.error(err);
+    return;
+  }
+  if (request !== sexRequest) return;
+  state.sex = sex;
+  body = next;
+  model = prepareBody(body);
+  animator?.setSex(sex);          // per-sex clips: keep the clip type, switch to this body's version
+  animator?.attach(mannequin.mesh);
+  jiggle.attach(mannequin.mesh, model.keys, mannequin.skel);
+  garment?.attach(mannequin.mesh, body); // the selected size is kept across sex switches
+  resetInputs();
+  state.values = {};
+  reestimateValues();
+  panel.build(panelConfig(), state);
+  update();
+  frame(state.heightCm / 100);
+  panel.setStatus(`Model: ${body.model} · ${body.vertexCount ?? '?'} vertices · ANSUR II estimator`);
+  document.body.dataset.sex = sex;
+  panel.setBusy(false);
+}
+
+/** QA handle: set any of { sex, heightCm, weightKg } (and optionally manual measurement values). */
+async function setInputs({ sex, heightCm, weightKg, manual } = {}) {
+  if (sex && sex !== state.sex) await setSex(sex);
+  if (heightCm !== undefined) state.heightCm = heightCm;
+  if (weightKg !== undefined) state.weightKg = weightKg;
+  for (const [id, v] of Object.entries(manual ?? {})) {
+    state.values[id] = v;
+    state.manual.add(id);
+  }
+  update();
+  if (heightCm !== undefined) frame(state.heightCm / 100);
+  return report();
+}
+
+/** Numbers for QA: inputs, slider values, solver result and the measured stature. */
+function report() {
+  refreshGarment();
+  fitArms();
+  const r = (x) => Math.round(x * 1000) / 1000;
+  const map = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, r(v)]));
+  return {
+    sex: state.sex, heightCm: state.heightCm, weightKg: state.weightKg,
+    bmi: r(bmiOf(state.heightCm, state.weightKg)),
+    values: { ...state.values }, manual: [...state.manual],
+    scale: r(solution.scale), weights: map(solution.weights),
+    residual: map(solution.residual), clamped: solution.clamped, derived: map(solution.derived),
+    predicted: map(solution.predicted),
+    statureSolverCm: r(solution.stature), statureMeasuredCm: r(mannequin.statureCm),
+    clip: animator?.selected ?? null, clipName: animator?.current ?? null, clipTime: r(animator?.time ?? 0),
+    garment: garment?.report() ?? null,
+    clearanceDeg: animator ? map({ armNow: animator.armNow * 180 / Math.PI, ...Object.fromEntries(Object.entries(armFit?.last ?? {}).map(([id, v]) => [`armMax_${id}`, v.maxDeg])), leg: animator.angles.leg * 180 / Math.PI }) : null,
+  };
+}
+
+/**
+ * animations_mixamo.glb -> Animator data (bone names from bodies.json). Failure only disables
+ * playback (no fallback to the superseded animations.glb: its clips were rejected).
+ */
+async function loadAnimData() {
+  let gltf;
+  try {
+    gltf = await loadGlb(new URL(ANIM_FILE, BASE).href);
+  } catch (err) {
+    throw new Error(`${ANIM_FILE} could not be loaded (${err.message}); run blender/build_animations.py`);
+  }
+  const extras = gltf.parser.json.asset?.extras ?? {};
+  const names = [...new Set(['female', 'male'].flatMap((s) => bodies.bodies[s].skeleton?.bones.map((b) => b.name) ?? []))];
+  const hipsRest = extras.hipsRest ?? gltf.scene.getObjectByName('Hips')?.position.toArray();
+  const missing = CLIP_NAMES.filter((c) => !gltf.animations.some((a) => a.name === c));
+  if (!hipsRest || missing.length) throw new Error(`${ANIM_FILE}: missing ${missing.length ? missing.join(', ') : 'hipsRest'}`);
+  const sourceLocal = Object.fromEntries(names.map((n) => [n, gltf.scene.getObjectByName(n)?.position.toArray()]).filter(([, p]) => p));
+  return { animations: gltf.animations, hipsRest, names, sourceLocal,
+    restSkeletons: extras.restSkeletons ?? {}, clipInfo: extras.clips ?? {} };
+}
+
+async function main() {
+  let animError = null;
+  try {
+    [bodies, est] = await Promise.all([loadJson('bodies.json'), loadJson('estimator.json')]);
+    if (!bodies?.bodies?.female || !bodies?.bodies?.male) throw new Error('bodies.json: missing female/male bodies');
+  } catch (err) {
+    panel.setError(`Could not load the body data: ${err.message}`);
+    console.error(err);
+    return;
+  }
+  try {
+    const data = await loadAnimData();
+    animator = new Animator(data);
+    armFit = new ArmFit(data);
+    animator.select('idle', { fade: 0 });
+  } catch (err) {
+    animError = err;
+  }
+  try {
+    garment = new Garment(await loadJson('garments/tshirt.json', window.location.href), jiggle);
+    const sync = () => { clothing.update(garment.report()); };
+    clothing = createClothing(panel.clothingSlot, garment.data, {
+      onOn: (on) => { garment.setOn(on); armDirty = true; sync(); },
+      onSize: (id) => { garment.setSize(id); patternView?.setSize(id); sync(); },
+      onMap: (on) => { garment.setMap(on); sync(); },
+      onPattern: garment.data.pattern ? () => patternView?.toggle() : undefined,
+      onMode: garment.data.pattern ? (mode) => stitched.setMode(mode) : undefined,
+      onSkip: () => stitched.skip(),
+    });
+    if (garment.data.pattern) {
+      stitched = new Stitched(garment, jiggle, syncStitched);
+      stitched.setMode('stitched'); // WP20: the sewn + draped shirt is the default garment (Shell stays one click away)
+    }
+    syncStitched();
+    if (garment.data.pattern) {
+      try {
+        patternView = createPatternView(viewport, garment.data, { size: garment.size, onToggle: (open) => clothing.setPatternOpen(open) });
+      } catch (err) {
+        patternView = null;
+        panel.setError(`Sewing pattern unavailable: ${err.message}`);
+        console.error(err);
+      }
+    }
+  } catch (err) {
+    garment = null;
+    panel.setError(`Clothing unavailable: ${err.message}`);
+    console.error(err);
+  }
+  panel.setAnimationEnabled(Boolean(animator));
+  panel.setSoft(jiggle.enabled);
+  await setSex('female');
+  syncAnim();
+  if (animError) {
+    panel.setError(`Animations unavailable: ${animError.message}`);
+    console.error(animError);
+  }
+
+  let statureShown = -1;
+  let last = performance.now();
+  renderer.setAnimationLoop((now) => {
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    refreshGarment();
+    stitched?.update();
+    fitArms();
+    animator?.update(dt);
+    if (mannequin.mesh) {
+      mannequin.root.updateMatrixWorld(true);
+      jiggle.update(dt);
+    }
+    controls.update();
+    if (mannequin.model) {
+      const cm = mannequin.statureCm;
+      if (Math.abs(cm - statureShown) > 0.01) {
+        panel.setStature(cm);
+        statureShown = cm;
+      }
+    }
+    renderer.render(scene, camera);
+  });
+
+  window.mycloset = {
+    mannequin, bodies, estimator: est, state, scene, camera, controls, renderer,
+    setInputs, report, setSex, solveBody, prepareBody, estimate,
+    get solution() { return solution; },
+    get model() { return model; },
+    garment: garmentQa(),
+    stitched: stitched ? stitchedQa() : { available: false },
+    pattern: patternView ? patternQa(patternView, (id) => { garment.setSize(id); clothing.update(garment.report()); }) : { available: false },
+    anim: createQa({ animator, mannequin, jiggle, armFit, clearance: CLEARANCE, armFitConfig: ARM_FIT,
+      render: () => renderer.render(scene, camera),
+      sync: () => { syncAnim(); panel.setSoft(jiggle.enabled); },
+      refresh: () => { update({ reestimate: false }); syncAnim(); } }),
+  };
+}
+
+/** QA handle for the stitched shirt (window.mycloset.stitched); settle() waits for the drape. */
+function stitchedQa() {
+  const kick = () => { refreshGarment(); stitched.update(); };
+  return {
+    stitched,
+    setMode(mode) { stitched.setMode(mode); kick(); return stitched.status; },
+    setHighDetail(on) { stitched.setHighDetail(on); kick(); return stitched.status; },
+    skip() { stitched.skip(); },
+    async settle() { kick(); const s = await stitched.whenSettled(); renderer.render(scene, camera); return s; },
+    get stats() { return stitched.stats; },
+    get status() { return stitched.status; },
+  };
+}
+
+/** QA handle for the shirt (window.mycloset.garment). Every setter recomputes and renders synchronously. */
+function garmentQa() {
+  if (!garment) return { available: false };
+  const now = () => { refreshGarment(); fitArms(); animator?.update(0); mannequin.root.updateMatrixWorld(true); renderer.render(scene, camera); return garment.report(); };
+  return {
+    available: true, garment, data: garment.data,
+    get size() { return garment.size; },
+    setSize(id) { garment.setSize(id); patternView?.setSize(id); return now(); },
+    setOn(on) { garment.setOn(on); armDirty = true; return now(); },
+    setFitMap(on) { garment.setMap(on); return now(); },
+    report: () => now(),
+    /** Recompute timing over `n` forced body recomputes (ms). */
+    time(n = 5) { const t = []; for (let i = 0; i < n; i++) { garment.markBodyDirty(); const t0 = performance.now(); refreshGarment(); t.push(performance.now() - t0); } return { min: Math.min(...t), max: Math.max(...t), mean: t.reduce((a, b) => a + b, 0) / n }; },
+  };
+}
+
+main();

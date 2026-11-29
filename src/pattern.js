@@ -1,0 +1,240 @@
+// Parametric sewing-pattern drafting for the crew-neck T-shirt (PLAN.md section 16, WP19, step 1 of
+// pattern-and-stitch). Pure functions, no DOM / three.js. Input: public/garments/tshirt.json and a
+// size id. Output: four pieces (front, back, left / right sleeve) in cm (x right, y up, y = 0 at the
+// high point of the shoulder or the cap top, x = 0 on the centre line), each a CCW outline of named
+// edges (lists of cubic Béziers + dense polylines), the seams that join them, notches and allowances.
+// Front / back are full pieces (both halves, symmetric about CF / CB); a piece's +x half is the
+// wearer's left on the front (seen from outside) and the wearer's right on the back. The right
+// sleeve's +x half is its front; the left sleeve is its mirror.
+
+import {
+  add, mul, line, vcubic, mirrorRev, reverseCurves, sampleCurves, polyLength, cumLength, pointAt,
+  offsetPolyline, lineIntersect, dist, outward, polygonArea, bisect, sliceX, removeLoops,
+} from './patternGeom.js';
+
+export const PIECE_IDS = ['front', 'back', 'sleeveL', 'sleeveR'];
+const DEG = Math.PI / 180;
+
+/** One size's chart entry + drafting parameters (per-size maps resolved). */
+export function resolveParams(data, sizeId) {
+  const s = data.sizes.find((x) => x.id === sizeId);
+  if (!s) throw new Error(`unknown size ${sizeId}`);
+  const p = data.pattern;
+  if (!p) throw new Error(`${data.id}: no "pattern" block`);
+  const r = (v) => (v !== null && typeof v === 'object' ? v[sizeId] : v);
+  return {
+    id: sizeId, chest: s.chest, waist: s.waist, hem: s.hem, length: s.length, shoulder: s.shoulder,
+    sleeve: s.sleeve, opening: s.sleeveOpening, bicep: s.bicep, neckWidth: s.neckWidth,
+    dropFront: s.neckDropFront, dropBack: s.neckDropBack ?? data.defaults?.neckDropBack ?? 2,
+    waistLevel: data.levels.waistBelowHps[sizeId], armholeDepth: r(p.armholeDepth),
+    chestBelowArmhole: r(p.chestBelowArmhole), slopeDeg: r(p.shoulderSlopeDeg), capEase: r(p.capEase),
+    neckline: p.neckline, armhole: p.armhole, cap: p.cap, notch: p.armholeNotch, allowance: p.allowance,
+  };
+}
+
+function makeEdge(id, kind, curves, from, to) {
+  const points = sampleCurves(curves);
+  return { id, kind, curves, points, length: polyLength(points), from, to };
+}
+
+/** Allowance (cm) of an edge kind. */
+function allowanceOf(kind, piece, A) {
+  if (kind === 'neckline') return A.neckline;
+  if (kind === 'hem') return piece.startsWith('sleeve') ? A.sleeveHem : A.hem;
+  return A.seam;
+}
+
+/** Front or back body piece. */
+function bodyPiece(kind, P) {
+  const [pos, neg] = kind === 'front' ? ['L', 'R'] : ['R', 'L'];
+  const s = P.slopeDeg * DEG, hx = P.neckWidth / 2, sx = P.shoulder / 2;
+  const HPS = [hx, 0], SP = [sx, -(sx - hx) * Math.tan(s)];
+  const perp = [-Math.sin(s), -Math.cos(s)]; // perpendicular to the shoulder line, down and inward
+  const cw = P.chest / 4;
+  const U = [cw, -P.armholeDepth], C = [cw, -(P.armholeDepth + P.chestBelowArmhole)];
+  const W = [P.waist / 4, -P.waistLevel], H = [P.hem / 4, -P.length];
+  const depth = SP[1] - U[1];
+  const ah = P.armhole[kind];
+  const armhole = [[U, [U[0] - ah.atUnderarm * depth, U[1]], add(SP, mul(perp, ah.atShoulder * depth)), SP]];
+  const side = [vcubic(H, W), vcubic(W, C), line(C, U)];
+  const shoulder = [line(SP, HPS)];
+  const d = kind === 'front' ? P.dropFront : P.dropBack, nk = P.neckline[kind];
+  const neckHalf = [HPS, add(HPS, mul(perp, nk.atShoulder * d)), [nk.atCentre * hx, -d], [0, -d]];
+  const neck = [neckHalf, ...mirrorRev([neckHalf])];
+  const centre = kind === 'front' ? 'CF' : 'CB';
+  const edges = [
+    makeEdge('hem', 'hem', [line([-H[0], H[1]], H)], `HEM_${neg}`, `HEM_${pos}`),
+    makeEdge(`side${pos}`, 'side', side, `HEM_${pos}`, `UA_${pos}`),
+    makeEdge(`armhole${pos}`, 'armhole', armhole, `UA_${pos}`, `SP_${pos}`),
+    makeEdge(`shoulder${pos}`, 'shoulder', shoulder, `SP_${pos}`, `HPS_${pos}`),
+    makeEdge('neckline', 'neckline', neck, `HPS_${pos}`, `HPS_${neg}`),
+    makeEdge(`shoulder${neg}`, 'shoulder', mirrorRev(shoulder), `HPS_${neg}`, `SP_${neg}`),
+    makeEdge(`armhole${neg}`, 'armhole', mirrorRev(armhole), `SP_${neg}`, `UA_${neg}`),
+    makeEdge(`side${neg}`, 'side', mirrorRev(side), `UA_${neg}`, `HEM_${neg}`),
+  ];
+  const waistS = polyLength(sampleCurves([side[0]])) / edges[1].length; // waist point along the side (from the hem)
+  return {
+    id: kind, name: kind === 'front' ? 'Front' : 'Back', centre, posSide: pos, edges,
+    landmarks: { HPS, SP, U, C, W, H, neck: [0, -d] },
+    levels: { chest: C[1], waist: W[1], hem: H[1], underarm: U[1] },
+    centreLine: [[0, -d], [0, H[1]]],
+    grainline: [[hx * 0.5 + (cw - hx) * 0.5, -P.armholeDepth - 7], [hx * 0.5 + (cw - hx) * 0.5, H[1] + 6]],
+    waistS,
+    placement: {
+      body: kind === 'front' ? 'torso front' : 'torso back', facing: kind === 'front' ? '+z' : '-z',
+      plusXIsWearer: pos === 'L' ? 'left' : 'right', up: '+y',
+      anchors: { HPS: 'left/right high point of shoulder (neck base)', SP: 'acromion / shoulder seam point',
+        UA: 'armpit', [centre]: kind === 'front' ? 'suprasternal notch (front neck)' : 'cervicale (back neck)', hem: 'hip level' },
+    },
+  };
+}
+
+/** Cap half from the underarm point U to the cap top, horizontal tangents at both ends. */
+function capHalf(U, top, cf) {
+  const w = top[0] - U[0];
+  return [U, [U[0] + cf.atUnderarm * w, U[1]], [top[0] - cf.atTop * w, top[1]], top];
+}
+
+/**
+ * Solve the cap height and the top-notch offset so that the front / back cap halves equal the
+ * front / back armholes plus the cap ease (shared in proportion to the armhole halves).
+ */
+export function solveCap(P, armF, armB) {
+  const B2 = P.bicep / 2, total = armF + armB + P.capEase, ratio = armF / (armF + armB);
+  const lens = (ch, t) => {
+    const f = polyLength(sampleCurves([capHalf([B2, -ch], [t, 0], P.cap.front)], 48));
+    const b = polyLength(sampleCurves([capHalf([-B2, -ch], [t, 0], P.cap.back)], 48));
+    return [f, b];
+  };
+  const chFor = (t) => bisect((ch) => { const [f, b] = lens(ch, t); return f + b - total; }, 0.2, P.sleeve - 2, 44);
+  const t = bisect((t) => { const [f, b] = lens(chFor(t), t); return ratio - f / (f + b); }, -B2 / 2, B2 / 2, 40);
+  const height = chFor(t);
+  const [f, b] = lens(height, t);
+  if (Math.abs(f + b - total) > 0.05) throw new Error(`size ${P.id}: no cap height reaches the armhole length (bicep too wide)`);
+  return { height, topOffset: t };
+}
+
+/** Right sleeve (front half on +x); the left sleeve is its mirror. */
+function sleevePiece(side, P, cap) {
+  const B2 = P.bicep / 2, O2 = P.opening / 2, SL = P.sleeve, CH = cap.height;
+  const Uf = [B2, -CH], Ub = [-B2, -CH], top = [cap.topOffset, 0], Cf = [O2, -SL], Cb = [-O2, -SL];
+  const capF = [capHalf(Uf, top, P.cap.front)], capB = reverseCurves([capHalf(Ub, top, P.cap.back)]);
+  const ua = `UA_${side}`, cuff = `CUFF_${side}`, sp = `SP_${side}`;
+  let edges = [
+    makeEdge('hem', 'hem', [line(Cb, Cf)], cuff, cuff),
+    makeEdge('underarmFront', 'underarm', [line(Cf, Uf)], cuff, ua),
+    makeEdge('capFront', 'cap', capF, ua, sp),
+    makeEdge('capBack', 'cap', capB, sp, ua),
+    makeEdge('underarmBack', 'underarm', [line(Ub, Cb)], ua, cuff),
+  ];
+  const mirror = side === 'L';
+  if (mirror) edges = [edges[0], ...edges.slice(1).reverse()].map((e) => makeEdge(e.id, e.kind, mirrorRev(e.curves), e.to, e.from));
+  const m = mirror ? -1 : 1;
+  return {
+    id: `sleeve${side}`, name: `Sleeve ${side === 'L' ? 'left' : 'right'}`, centre: null, side, edges,
+    landmarks: { top: [m * top[0], 0], Uf: [m * B2, -CH], Ub: [-m * B2, -CH] },
+    levels: { bicep: -CH, hem: -SL },
+    centreLine: [[0, -CH + 1.5], [0, -SL]],
+    grainline: [[-m * B2 * 0.45, -CH - 3.5], [-m * B2 * 0.45, -SL + 2.5]], // on the back half, parallel to the centre line
+    placement: {
+      body: `${side === 'L' ? 'left' : 'right'} upper arm`, wrap: 'around the upper-arm axis, centre line on top of the arm',
+      plusXIs: mirror ? 'back' : 'front', up: '+y = towards the shoulder',
+      anchors: { capTop: 'shoulder seam point (acromion)', UA: 'armpit', hem: `${SL} cm down the arm from the shoulder point` },
+    },
+  };
+}
+
+/** Notches as { edge, s (0..1 along the edge), count } plus point / outward normal. */
+function addNotch(piece, edgeId, s, count, label) {
+  const e = piece.edges.find((x) => x.id === edgeId);
+  const { p, tan } = pointAt(e.points, s);
+  (piece.notches ??= []).push({ edge: edgeId, s, count, label, at: p, normal: outward(tan) });
+}
+
+/** Seam allowance outline: each edge offset outward by its allowance, corners mitred. */
+function allowanceOutline(piece, A) {
+  const offs = piece.edges.map((e) => offsetPolyline(e.points, allowanceOf(e.kind, piece.id, A)));
+  const out = [];
+  for (let i = 0; i < offs.length; i++) {
+    const cur = offs[i], nxt = offs[(i + 1) % offs.length];
+    out.push(...cur.slice(1, -1));
+    const corner = piece.edges[i].points.at(-1);
+    const x = lineIntersect(cur.at(-2), cur.at(-1), nxt[0], nxt[1]);
+    if (x && dist(x, corner) < 6) out.push(x); else out.push(cur.at(-1), nxt[0]);
+  }
+  return removeLoops(out);
+}
+
+/** Closed sewn outline (dense) of a piece. */
+export const outlineOf = (piece) => piece.edges.flatMap((e) => e.points.slice(0, -1));
+
+const SEAM_TYPES = {
+  shoulder: { label: 'A', name: 'Shoulder' }, side: { label: 'B', name: 'Side' },
+  capFront: { label: 'C', name: 'Armhole front' }, capBack: { label: 'D', name: 'Armhole back' },
+  underarm: { label: 'E', name: 'Sleeve underarm' },
+};
+
+/** Draft one size: pieces, seams, notches, allowances and the constraint numbers. */
+export function draftPattern(data, sizeId) {
+  const P = resolveParams(data, sizeId);
+  const front = bodyPiece('front', P), back = bodyPiece('back', P);
+  const armF = front.edges.find((e) => e.id === 'armholeL').length, armB = back.edges.find((e) => e.id === 'armholeL').length;
+  const cap = solveCap(P, armF, armB);
+  const pieces = { front, back, sleeveL: sleevePiece('L', P, cap), sleeveR: sleevePiece('R', P, cap) };
+  const E = (pc, id) => pieces[pc].edges.find((e) => e.id === id);
+  const seams = [];
+  const seam = (type, side, a, b, notches = []) => {
+    const ea = E(...a), eb = E(...b), t = SEAM_TYPES[type];
+    seams.push({ id: `${type}${side}`, type, side, label: `${t.label}${side}`, name: `${t.name} ${side === 'L' ? 'left' : 'right'}`,
+      a: { piece: a[0], edge: a[1] }, b: { piece: b[0], edge: b[1] }, reversed: true,
+      lengthA: ea.length, lengthB: eb.length, diff: eb.length - ea.length, notches });
+  };
+  for (const sd of ['L', 'R']) {
+    const fPos = front.posSide === sd, bPos = back.posSide === sd; // is this side the +x half of the piece?
+    seam('shoulder', sd, ['front', `shoulder${sd}`], ['back', `shoulder${sd}`]);
+    seam('side', sd, ['front', `side${sd}`], ['back', `side${sd}`], [{ s: fPos ? front.waistS : 1 - front.waistS, count: 1, label: 'waist' }]);
+    // notch s measured from the underarm on the body armhole (U -> SP on the +x half)
+    const nf = fPos ? P.notch.front : 1 - P.notch.front, nb = bPos ? P.notch.back : 1 - P.notch.back;
+    seam('capFront', sd, ['front', `armhole${sd}`], [`sleeve${sd}`, 'capFront'], [{ s: nf, count: 1, label: 'front' }]);
+    seam('capBack', sd, ['back', `armhole${sd}`], [`sleeve${sd}`, 'capBack'], [{ s: nb, count: 2, label: 'back' }]);
+    seam('underarm', sd, [`sleeve${sd}`, 'underarmFront'], [`sleeve${sd}`, 'underarmBack']);
+  }
+  for (const sm of seams) for (const n of sm.notches) {
+    addNotch(pieces[sm.a.piece], sm.a.edge, n.s, n.count, n.label);
+    addNotch(pieces[sm.b.piece], sm.b.edge, 1 - n.s, n.count, n.label);
+  }
+  for (const pc of [front, back]) { addNotch(pc, 'neckline', 0.5, 1, pc.centre); addNotch(pc, 'hem', 0.5, 1, pc.centre); }
+  for (const sd of ['L', 'R']) { const sl = pieces[`sleeve${sd}`]; addNotch(sl, 'capFront', sd === 'R' ? 1 : 0, 1, 'shoulder'); }
+  for (const pc of Object.values(pieces)) {
+    pc.notches ??= [];
+    pc.outline = outlineOf(pc);
+    pc.area = polygonArea(pc.outline);
+    pc.allowance = allowanceOutline(pc, P.allowance);
+    for (const e of pc.edges) e.allowance = allowanceOf(e.kind, pc.id, P.allowance);
+  }
+  return { garment: data.id, size: sizeId, units: 'cm', params: P, cap: { ...cap, ease: P.capEase }, pieces, seams, checks: measure(pieces, seams, P) };
+}
+
+/** Constraint numbers measured on the drafted geometry (independent of how it was built). */
+export function measure(pieces, seams, P) {
+  const width = (pc, y) => { const r = sliceX(pieces[pc].outline, y); return r ? r[1] - r[0] : NaN; };
+  const at = (y) => width('front', y) + width('back', y);
+  const f = pieces.front, sl = pieces.sleeveR;
+  const capLen = sl.edges.filter((e) => e.kind === 'cap').reduce((a, e) => a + e.length, 0);
+  const armLen = ['front', 'back'].reduce((a, pc) => a + pieces[pc].edges.find((e) => e.id === 'armholeR').length, 0);
+  const hemW = (pc) => { const e = pieces[pc].edges.find((x) => x.id === 'hem'); return dist(e.points[0], e.points.at(-1)); };
+  return {
+    chest: at(f.levels.chest), waist: at(f.levels.waist), hem: at(f.levels.hem + 1e-6),
+    hemEdges: hemW('front') + hemW('back'),
+    length: -f.levels.hem, shoulder: 2 * f.landmarks.SP[0],
+    sleeve: -sl.levels.hem, opening: hemW('sleeveR'), bicep: 2 * sl.landmarks.Uf[0],
+    capHeight: -sl.levels.bicep, armhole: armLen, cap: capLen, capEase: capLen - armLen,
+    seams: Object.fromEntries(seams.map((s) => [s.id, { a: s.lengthA, b: s.lengthB, diff: s.diff }])),
+    expected: { chest: P.chest, waist: P.waist, hem: P.hem, length: P.length, shoulder: P.shoulder, sleeve: P.sleeve, opening: P.opening, bicep: P.bicep, capEase: P.capEase },
+  };
+}
+
+/** Every size, drafted (for graded nests and tests). */
+export const draftAll = (data) => data.sizes.map((s) => draftPattern(data, s.id));
+
+export { cumLength };
