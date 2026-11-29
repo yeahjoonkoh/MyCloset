@@ -1069,3 +1069,19 @@ User 2026-11-29: "Yes, start sewing".
   torso cloth at the armpit. Soft motion is not seen by the cloth collider. Default left at Live
   (agent's choice) pending the user's call. Committed locally, not pushed (a push publishes to
   GitHub Pages).
+
+### WP22 — Cloth motion fix pass (viewer, Opus). User 2026-11-29: "Yes, fix them".
+Defects to remove, in priority order (see the WP21 review entry above):
+1. **Skin showing through / light patches**: back of the sleeve cap and armhole in run, armpit and
+   back armhole in arm raise, cuffs pierced by the forearm in fast swings (dance), specks at hems.
+   No visible skin through cloth in any clip on the default bodies in their recommended sizes and
+   in M, front / side / back.
+2. **Hem catching at the crotch and the buttock crease** (notch in the front hem between the
+   thighs in walk; dark fold under the buttocks in run): a hem that hangs below the crotch must
+   drape across both thighs like a skirt panel, not get pulled between them.
+3. **Crinkly / papery fabric in run** and on loose sizes: should read as soft jersey — smooth broad
+   folds, no high-frequency crumple or flicker between frames.
+4. **Armpit crumple** under a raised arm and arm pressing into torso cloth on tight sizes.
+5. **Soft motion**: the cloth should react to (or at least stay outside) the body's jiggle.
+Keep idle and walk at least as good as now; keep performance (≤ ~12 ms/frame for M); 0 watchdog
+trips in ordinary use; all tests passing. Leave changes uncommitted.
