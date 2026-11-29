@@ -1020,3 +1020,30 @@ User 2026-11-29: "Yes, start sewing".
   loose sizes flare unevenly at the hem; neckline slightly faceted (2 cm mesh); during clips the
   cloth is skinned, not simulated (labelled). Stitched is now the default mode (agent's call).
   Next: user check-in; step 3 (motion) not started.
+- 2026-11-29: user: "cloth move during animation, also upload on github". Git repository
+  initialised on `main` with `.gitignore` (node_modules, dist, docs/review and loose doc images,
+  raw Mixamo FBX) and a README; first commit `3371ede`. **Not pushed**: no GitHub CLI, no stored
+  credentials and no GitHub SSH key on this machine — waiting for the user to connect GitHub.
+  Recommended visibility: private (baked Mixamo clips and nude body assets).
+
+### WP21 — Cloth simulation during animation (viewer, Opus) — step 3 of pattern-and-stitch
+- In Stitched mode the cloth is simulated live while clips play (idle, walk, run, arm raise,
+  dance), replacing the skinned stopgap: hem and sleeves swing, loose fabric lags and folds, tight
+  fabric stays on the body; when the clip is paused or None the cloth settles.
+- Collision with the **animated** body: the rest-pose SDF is not valid once bones move. Use
+  per-bone collision volumes built from the current morphed body (e.g. the rest mesh segmented by
+  dominant skin weight into parts, each with its own rest-space SDF or fitted capsules/ellipsoids,
+  queried in the bone's local frame each step and combined across neighbouring bones so joints —
+  shoulder, armpit, hip — do not leak), with the body's surface velocity for friction so the
+  shirt is carried, not dragged through. Continuous enough that fast limbs (run, dance) do not
+  tunnel.
+- Real time: fixed timestep in the worker, synchronised to the clip pose (send bone matrices per
+  frame), bounded catch-up, interpolation for rendering; target 60 fps display with the 2 cm mesh
+  on a laptop; degrade gracefully (fewer substeps) rather than stutter; never block the main thread.
+- Robustness: no explosions on clip switch, cross-fade, seek, loop wrap, sex/size/slider change
+  (re-drape at rest, then resume), tab hidden/visible; a watchdog that falls back to the skinned
+  binding (and says so) if the cloth goes unstable.
+- Soft motion (body jiggle) and the arm fit keep working; the cloth should collide with the body
+  as displayed, at least approximately.
+- UI: "Cloth motion: Live / Off (follow body)" in the Clothing block, default Live if it holds up.
+- The t-shirt neckline dragging toward a raised arm (seen with the shell) should be gone.
