@@ -104,11 +104,17 @@ function syncStitched() {
 
 /** The fitting veil covers the 3D view while a drape is prepared; only the settled result shows. */
 function syncVeil() {
+  if (flow.bodyLoading) {
+    panel.setVeil({ show: true, title: 'Updating your avatar', sub: `Loading the ${flow.bodyLoading} body`, progress: null });
+    return;
+  }
   const show = Boolean(stitched?.pending) && flow.stage === 'shop';
+  flow.veil = show;
   const it = flow.worn;
+  const settling = show && !stitched.job && !stitched.timer;
   panel.setVeil({ show, title: it ? `Fitting your ${it.name}` : 'Fitting your shirt',
-    sub: `Size ${garment?.size ?? ''} · sewing the pattern and draping it on your body`,
-    progress: stitched?.job ? drapeProgress(stitched.status) : null });
+    sub: settling ? `Size ${garment?.size ?? ''} · settling the fabric on your moving body` : `Size ${garment?.size ?? ''} · sewing the pattern and draping it on your body`,
+    progress: settling ? 1 : stitched?.job ? drapeProgress(stitched.status) : 0 });
 }
 
 /** Shirt on only when an item is worn, the user has it on, and the Body tab is not open. */
@@ -318,6 +324,7 @@ async function setSex(sex) {
   if (!bodies?.bodies[sex]) return;
   const request = ++sexRequest;
   panel.setBusy(true);
+  if (body) { flow.bodyLoading = sex; syncVeil(); } // not on the first load (the pop-up covers it)
   panel.setError('');
   const next = bodies.bodies[sex];
   try {
@@ -326,6 +333,7 @@ async function setSex(sex) {
     if (request !== sexRequest) return;
     panel.setError(`Could not load the ${sex} body: ${err.message}`);
     panel.setBusy(false);
+    flow.bodyLoading = null; syncVeil();
     console.error(err);
     return;
   }
@@ -346,6 +354,8 @@ async function setSex(sex) {
   panel.setStatus(`Model: ${body.model} · ${body.vertexCount ?? '?'} vertices · ANSUR II estimator`);
   document.body.dataset.sex = sex;
   panel.setBusy(false);
+  flow.bodyLoading = null;
+  syncVeil();
 }
 
 /** QA handle: set any of { sex, heightCm, weightKg } (and optionally manual measurement values). */
@@ -487,6 +497,7 @@ async function main() {
     if (raw > 0.25) stitched?.live.teleport();
     last = now;
     if (!qaDriving) tick(dt);
+    if (stitched && (stitched.pending && flow.stage === 'shop') !== Boolean(flow.veil)) syncVeil(); // e.g. the post-drape hold ended
     controls.update();
     if (mannequin.model) {
       const cm = mannequin.statureCm;

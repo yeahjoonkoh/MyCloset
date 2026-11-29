@@ -10,8 +10,13 @@
 
 import * as THREE from 'three';
 
-const DELAY = 1 / 60;      // s the display trails the newest simulated frame
-const RING = 4;
+// s the display trails the newest simulated frame. The newest frame is up to ~2 frames old when it
+// arrives (fixed 1/60 s grid + one pose in flight), so with 1/60 the display had no later frame to
+// interpolate towards and held / jumped frames (choppy, worst on 120-144 Hz screens). 3/60 always
+// interpolates between two simulated frames; the cloth is drawn on the current pose, so it stays on
+// the body and only its own swing is shown 50 ms late (no change to the simulation).
+const DELAY = 3 / 60;
+const RING = 6;
 const _m = new THREE.Matrix4();
 
 export class LiveClient {

@@ -1120,3 +1120,15 @@ never the simulation in progress.**
   Body tab is open, so body edits never re-drape. Developer mode: `?dev` or the `</>` button
   (remembered in localStorage). Tests ALL PASS (7 suites), vite build OK, console clean.
   Not changed: the cloth physics (live-motion artefacts listed in Round 10 remain).
+- 2026-11-29 (user: "add the loading animation every time anything changes, like the size of
+  shirt; animation is choppy"): **veil on every change** — any re-drape (size, item, body edited
+  then back to Fit) now hides the shirt and shows the fitting veil, also while a clip plays (the
+  old cloth no longer follows the body during the re-drape); after the drape, while a clip plays,
+  the shirt stays hidden until the live simulation has dressed it onto the moving body (live
+  ready + 650 ms, at most 4 s); sex change shows "Updating your avatar". **Choppy cloth:**
+  `liveClient.js` displayed the cloth 1/60 s behind the newest pose, but the newest simulated
+  frame is up to ~2 frames old when it arrives (fixed 1/60 s grid + one pose in flight), so the
+  display almost never had two frames to interpolate between (timing model: 93-99 % of frames
+  held, 99-100 % uneven steps on 120 / 144 Hz screens). DELAY 3/60 s, ring 6: 0 % held, 0 % uneven
+  at 60 / 120 / 144 Hz. The simulation itself is unchanged (cloth drawn on the current pose; only
+  its own swing is shown 50 ms late). Tests ALL PASS, build OK, console clean.
