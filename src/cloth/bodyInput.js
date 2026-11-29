@@ -9,7 +9,7 @@ import { NT } from '../garmentShape.js';
 /**
  * @param {object} S   prepareShape() of the body mesh
  * @param {object} F   prepareBodyFit() of the current solve
- * @param {object} inp { rest, normals, scale, garment, size }
+ * @param {object} inp { rest, normals, scale, garment, size, heads? (joint heads by name, model units: elbow / wrist for long sleeves) }
  * Returns { pos, nrm (Float32 cm / unit), tris (Uint32, collision triangles), B (landmarks, cm) }.
  */
 export function clothBodyInput(S, F, inp) {
@@ -38,8 +38,14 @@ export function clothBodyInput(S, F, inp) {
   const r = new Float64Array(Th.hull.length);
   for (let i = 0; i < r.length; i++) r[i] = Th.hull[i] * k;
   const B = F.B;
-  const arm = [0, 1].map((s) => ({ J: B.arm[s].map((v) => v * k), D: B.armDir[s].slice(), len: B.armLen[s] * k,
-    sArmpit: B.sArmpit[s] * k, seam: L.seam[s].map((v) => v * k), sSeam: L.sSeam[s] * k }));
+  const hd = inp.heads ?? null;
+  const arm = [0, 1].map((s) => {
+    const side = (B.arm[s][0] > 0) === true ? 'Left' : 'Right'; // +x = the wearer's left
+    const j = (nm) => (hd?.[nm] ? hd[nm].map((v) => v * k) : null);
+    return { J: B.arm[s].map((v) => v * k), D: B.armDir[s].slice(), len: B.armLen[s] * k,
+      sArmpit: B.sArmpit[s] * k, seam: L.seam[s].map((v) => v * k), sSeam: L.sSeam[s] * k,
+      elbow: j(`${side}ForeArm`), wrist: j(`${side}Hand`) };
+  });
   return {
     pos, nrm, tris: Uint32Array.from(tris), triClass: Uint8Array.from(cls),
     B: { H, apY: B.apY * k, zc: B.zc * k, zn: B.zn * k, neckA: L.neckA * k, crotch, neckY: B.neckY * k, hipsY: B.hipsY * k, arm,

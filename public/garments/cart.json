@@ -13,6 +13,17 @@
       "size": "M",
       "price": null,
       "delta": {}
+    },
+    {
+      "id": "si-hooded-zip-grey",
+      "base": "si-hooded-full-zip.json",
+      "name": "SI Hooded Full Zip",
+      "colorName": "Melange grey",
+      "color": "#8c8d8f",
+      "fitType": "regular",
+      "size": "M",
+      "price": null,
+      "delta": {}
     }
   ]
 }

@@ -342,6 +342,14 @@ export function sleeveHull(S, rest, L, side) {
 }
 
 /** Arm girth (cm) at distance h along the arm axis, from the cached sleeve hulls. */
+/** Smallest arm girth (cm) between h0 and h1 along the arm (the wrist, for a long sleeve). */
+export function armMinGirth(Sh, h0, h1, u) {
+  const k0 = Math.min(Sh.nb - 1, Math.max(0, Math.round((h0 - Sh.h0) / Sh.dh))), k1 = Math.min(Sh.nb - 1, Math.max(k0, Math.round((h1 - Sh.h0) / Sh.dh)));
+  let m = Infinity;
+  for (let k = k0; k <= k1; k++) if (Sh.perim[k] > 0) m = Math.min(m, Sh.perim[k]);
+  return (Number.isFinite(m) ? m : Sh.perim[k1]) / u;
+}
+
 export function armGirthAt(Sh, h, u) {
   const k = Math.min(Sh.nb - 1, Math.max(0, Math.round((h - Sh.h0) / Sh.dh)));
   return Sh.perim[k] / u;

@@ -10,7 +10,7 @@
 //   true hem, plus a turned-up hem; skin and soft-motion weights interpolated from the nearest
 //   outer body vertices. A grid can hang below the crotch (long sizes) where the body has no surface.
 
-import { prepareShape, smoothField, gridAt, torsoHull, torsoCloth, hemLevels, sleeveHull, sleeveCloth, armGirthAt, NT, NS } from './garmentShape.js';
+import { prepareShape, smoothField, gridAt, torsoHull, torsoCloth, hemLevels, sleeveHull, sleeveCloth, armGirthAt, armMinGirth, NT, NS } from './garmentShape.js';
 import { buildTube, polarNormal, TUBE_ROWS } from './garmentTube.js';
 import { fitIndex, regionThresholds, regionFit, sizeSpec } from './garmentFit.js';
 
@@ -117,6 +117,43 @@ export function prepareBodyFit(S, { rest, heads, scale }) {
 const garmentLevels = (garment, id) => ({ chest: garment.levels.chestBelowHps[id], waist: garment.levels.waistBelowHps[id] });
 
 /**
+ * Wrist girth (cm): perimeter of the convex outline of the body vertices in a 1.2 cm slice
+ * perpendicular to the forearm, 1.5 cm above the wrist joint. null if the joints are missing.
+ */
+export function wristGirth(rest, heads, side, u) {
+  const E = heads[`${side}ForeArm`], W = heads[`${side}Hand`];
+  if (!E || !W) return null;
+  let d = [W[0] - E[0], W[1] - E[1], W[2] - E[2]];
+  const len = Math.hypot(...d);
+  d = d.map((v) => v / len);
+  const P0 = [0, 1, 2].map((q) => W[q] - 1.5 * u * d[q]);
+  // in-plane basis
+  const a = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  let e1 = [a[1] * d[2] - a[2] * d[1], a[2] * d[0] - a[0] * d[2], a[0] * d[1] - a[1] * d[0]];
+  const l1 = Math.hypot(...e1); e1 = e1.map((v) => v / l1);
+  const e2 = [d[1] * e1[2] - d[2] * e1[1], d[2] * e1[0] - d[0] * e1[2], d[0] * e1[1] - d[1] * e1[0]];
+  const pts = [];
+  for (let i = 0; i < rest.length; i += 3) {
+    const v = [rest[i] - P0[0], rest[i + 1] - P0[1], rest[i + 2] - P0[2]];
+    const t = v[0] * d[0] + v[1] * d[1] + v[2] * d[2];
+    if (Math.abs(t) > 0.6 * u) continue;
+    const x = v[0] * e1[0] + v[1] * e1[1] + v[2] * e1[2], y = v[0] * e2[0] + v[1] * e2[1] + v[2] * e2[2];
+    if (Math.hypot(x, y) > 6 * u) continue; // the forearm only (not the hip next to it)
+    pts.push([x, y]);
+  }
+  if (pts.length < 6) return null;
+  pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const cr = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+  const lo = [], hi = [];
+  for (const p of pts) { while (lo.length > 1 && cr(lo.at(-2), lo.at(-1), p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of pts.slice().reverse()) { while (hi.length > 1 && cr(hi.at(-2), hi.at(-1), p) <= 0) hi.pop(); hi.push(p); }
+  const hull = lo.slice(0, -1).concat(hi.slice(0, -1));
+  let per = 0;
+  for (let k = 0; k < hull.length; k++) { const p = hull[k], q = hull[(k + 1) % hull.length]; per += Math.hypot(q[0] - p[0], q[1] - p[1]); }
+  return per / u;
+}
+
+/**
  * Fit numbers for every size of the garment on the current body: lengths along the body outline
  * from the HPS (front / back), girths from the band hulls (hem) and the solver (chest = bust,
  * waist), shoulder path, arm girth at the sleeve end. Returns { sizeId: { regions, body, spec } }.
@@ -131,9 +168,14 @@ export function fitSizes(S, F, inp) {
     const u = L.u;
     const kOf = (y) => Math.min(F.Th.nb - 1, Math.max(0, Math.round((y - F.Th.y0) / F.Th.dh)));
     const sEnd = [0, 1].map((side) => L.sSeam[side] + spec.sleeve * u);
+    // a long sleeve's cuff closes at the wrist (measured on the body just above the wrist joint), not
+    // wherever the sleeve length would end (the arm hull of the short sleeves stops near the elbow)
+    const arm = inp.bodyArmLengthCm, long = arm && spec.sleeve > 0.8 * arm && inp.heads;
+    const wrist = long ? [wristGirth(rest, inp.heads, 'Left', u), wristGirth(rest, inp.heads, 'Right', u)] : null;
+    const girth = (side) => (wrist?.[side] ?? armGirthAt(F.Sh[side], sEnd[side], u));
     const body = {
       chest: inp.bodyChestCm, waist: inp.bodyWaistCm, hem: F.Th.perim[kOf(H.yHem)] / u, shoulder: L.shoulderBodyCm,
-      sleeve: 0.5 * (armGirthAt(F.Sh[0], sEnd[0], u) + armGirthAt(F.Sh[1], sEnd[1], u)), lengthIdeal: H.lengthIdeal,
+      sleeve: 0.5 * (girth(0) + girth(1)), lengthIdeal: H.lengthIdeal,
     };
     out[s.id] = { regions: regionFit(garment, spec, body), body, spec,
       hemAboveCrotchCm: (H.yHem - L.crotch) / u, hemFrontBackCm: (H.hemFront - H.hemBack) / u };

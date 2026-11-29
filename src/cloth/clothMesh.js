@@ -13,13 +13,21 @@ import { clothSkin } from './skinWeights.js';
 // share of a thigh's skin weight the cloth keeps (rest goes to the hips). 1: a hem resting on the thighs
 // rides with them in walk / run (splits a little) - lower values let the thigh pierce the hem.
 export const BIND = { thighKeep: 1 };
-const VERT_DECL = 'attribute vec4 gEdge;\nattribute float gFit;\nvarying vec4 vGEdge;\nvarying float vGFit;\n';
+const VERT_DECL = 'attribute vec4 gEdge;\nattribute float gFit;\nattribute vec3 gUV;\nvarying vec4 vGEdge;\nvarying float vGFit;\nvarying vec3 vGUV;\n';
 const FRAG_DECL = `varying vec4 vGEdge;
 varying float vGFit;
+varying vec3 vGUV;
 uniform float gMapOn;
 uniform vec3 gRamp[5];
 uniform float gRib;
 uniform float gStitch;
+uniform vec3 gBands;     // rib band widths (cm): cuff, waistband, hood opening (0 = none)
+uniform float gZip;      // 1: a centre-front zip
+uniform vec3 gZipCol;
+uniform vec4 gPatch;     // left-upper-arm patch: centre x, centre y (sleeve pattern cm), width, height (0 = none)
+uniform vec3 gPatchCol;
+uniform vec3 gPatchLine;
+float gRibs(float u) { float w = fwidth(u) * 2.2; return mix(0.5 + 0.5 * sin(u * 12.566), 0.5, clamp(w, 0.0, 1.0)); }
 vec3 gFitColor(float f) {
   float t = clamp(f + 2.0, 0.0, 4.0);
   float i = min(floor(t), 3.0);
@@ -36,6 +44,41 @@ float gLine(float d, float at, float w) {
 const FRAG_APPLY = `
 {
   vec3 base = gMapOn > 0.5 ? gFitColor(vGFit) : diffuseColor.rgb;
+  float pc = vGUV.x; // piece code: 1 front, 2 left sleeve, 3 hood, 0 other
+  // rib bands (knit ribs across the band): cuffs, waistband, hood opening
+  if (gBands.x > 0.0) {
+    float cuff = 1.0 - smoothstep(gBands.x - 0.12, gBands.x + 0.12, vGEdge.y);
+    float hem = 1.0 - smoothstep(gBands.y - 0.12, gBands.y + 0.12, vGEdge.z);
+    float open = pc > 2.5 ? 1.0 - smoothstep(gBands.z - 0.1, gBands.z + 0.1, vGEdge.x) : 0.0;
+    float band = max(cuff, max(hem, open));
+    base *= 1.0 - band * (0.05 + 0.10 * gRibs(open > 0.5 ? vGUV.z : vGUV.y));
+    base *= 1.0 - 0.18 * max(gLine(vGEdge.y, gBands.x, 0.05), gLine(vGEdge.z, gBands.y, 0.05)); // band seam
+  }
+  if (gMapOn < 0.5) {
+    // centre-front zip: metal teeth on a darker tape, stitched both sides, the pull at the top
+    if (gZip > 0.5 && pc > 0.5 && pc < 1.5) {
+      float ax = abs(vGUV.y);
+      float teeth = 1.0 - smoothstep(0.42, 0.48, ax);
+      float tape = 1.0 - smoothstep(1.25, 1.31, ax);
+      float tooth = step(0.5, fract(vGUV.z * 3.2 + (vGUV.y > 0.0 ? 0.5 : 0.0)));
+      base = mix(base, base * 0.55, tape);
+      base = mix(base, gZipCol * (0.75 + 0.35 * tooth), teeth);
+      base *= 1.0 - 0.25 * gLine(ax, 1.6, 0.04);
+      float pull = (1.0 - smoothstep(0.55, 0.62, ax)) * (1.0 - smoothstep(0.0, 0.15, vGEdge.x - 3.2)) * step(1.0, vGEdge.x);
+      base = mix(base, gZipCol * 1.1, pull);
+    }
+    // patch (wappen) on the left upper arm: rounded rectangle, light stitched border, an emblem ring
+    if (gPatch.z > 0.0 && pc > 1.5 && pc < 2.5) {
+      vec2 q = abs(vec2(vGUV.y, vGUV.z) - gPatch.xy) - 0.5 * gPatch.zw + 0.8;
+      float dBox = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.8;
+      float aa = fwidth(dBox) + 1e-3;
+      float inside = 1.0 - smoothstep(-aa, aa, dBox);
+      float border = (1.0 - smoothstep(0.0, aa, abs(dBox + 0.35) - 0.12)) * inside;
+      float ring = 1.0 - smoothstep(0.0, aa, abs(length(vec2(vGUV.y, vGUV.z) - gPatch.xy) - 0.24 * gPatch.z) - 0.18);
+      base = mix(base, gPatchCol, inside);
+      base = mix(base, gPatchLine, max(border, ring * inside));
+    }
+  }
   float rib = 1.0 - smoothstep(gRib - 0.05, gRib + 0.05, vGEdge.x);
   base *= 1.0 - 0.07 * rib;
   float st = max(gLine(vGEdge.x, gRib, 0.05), max(gLine(vGEdge.y, gStitch, 0.05), gLine(vGEdge.z, gStitch, 0.05)));
@@ -76,12 +119,12 @@ export class ClothMesh {
       Object.assign(sh.uniforms, this.garment.uniforms);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>\n${VERT_DECL}`)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGEdge = gEdge;\nvGFit = gFit;');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGEdge = gEdge;\nvGFit = gFit;\nvGUV = gUV;');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>\n${FRAG_DECL}`)
         .replace('#include <alphatest_fragment>', `${FRAG_APPLY}\n#include <alphatest_fragment>`);
     };
-    mat.customProgramCacheKey = () => 'cloth-shirt-v1';
+    mat.customProgramCacheKey = () => 'cloth-shirt-v2';
     return mat;
   }
 
@@ -95,6 +138,11 @@ export class ClothMesh {
     geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(3 * n), 3));
     geo.setAttribute('gEdge', new THREE.BufferAttribute(Float32Array.from(top.fields), 4));
     geo.setAttribute('gFit', new THREE.BufferAttribute(new Float32Array(n), 1));
+    // piece code + flat pattern coordinates (zip, patch, rib direction)
+    const uv = new Float32Array(3 * n), order = top.pieceOrder ?? [];
+    const code = order.map((id) => (id === 'front' ? 1 : id === 'sleeveL' ? 2 : id.startsWith('hood') ? 3 : 0));
+    for (let i = 0; i < n; i++) { uv[3 * i] = code[top.vertexPiece?.[i]] ?? 0; uv[3 * i + 1] = top.uv?.[2 * i] ?? 0; uv[3 * i + 2] = top.uv?.[2 * i + 1] ?? 0; }
+    geo.setAttribute('gUV', new THREE.BufferAttribute(uv, 3));
     const si = new Uint16Array(4 * n), sw = new Float32Array(4 * n);
     const hips = Math.max(0, body.skeleton.bones.findIndex((b) => b.name === 'Hips'));
     for (let i = 0; i < n; i++) { si[4 * i] = hips; sw[4 * i] = 1; }

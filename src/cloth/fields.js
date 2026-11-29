@@ -16,7 +16,7 @@ export function edgeFields(G) {
     const pc = G.pattern.pieces[id], o = m.offsets[id], cnt = m.pieces[id].vertices.length / 2;
     const lists = [[], [], [], []];
     for (const e of pc.edges) {
-      const slot = e.kind === 'neckline' ? 0 : e.kind === 'hem' ? (id.startsWith('sleeve') ? 1 : 2) : seamEdges.has(`${id}.${e.id}`) ? 3 : -1;
+      const slot = e.kind === 'neckline' || e.kind === 'opening' ? 0 : e.kind === 'hem' ? (id.startsWith('sleeve') ? 1 : 2) : seamEdges.has(`${id}.${e.id}`) ? 3 : -1;
       if (slot >= 0) lists[slot].push(e.points);
     }
     for (let k = 0; k < cnt; k++) {

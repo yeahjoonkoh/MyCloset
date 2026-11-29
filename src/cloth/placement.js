@@ -17,7 +17,10 @@ import { sliceX } from '../patternGeom.js';
 
 const TAU = 2 * Math.PI;
 const sstep = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export const PLACE = { gap: 0.9, gapMin: 1.0, armClear: 1.4, lift: 0.5, sleeveGap: 0.6, capBulge: 2.5, rootMargin: 0.07, steps: 192 };
+export const PLACE = { gap: 0.9, gapMin: 1.0, armClear: 1.4, lift: 0.5, sleeveGap: 0.6, capBulge: 2.5, rootMargin: 0.07, steps: 192, cuffInset: 1.0 };
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const norm3 = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /** Torso hull radius (cm) at height y and angle th (bilinear in band / angle). */
 function hullAt(Th, y, th) {
@@ -184,6 +187,18 @@ function placeSleeve(G, pieceId, side, B, sdf, X) {
   const Rb = bicep / TAU + PLACE.sleeveGap;
   const tB = B.arm[side].sArmpit + 1.0;
   const at = (t, phi, R) => [0, 1, 2].map((q) => fr.J[q] + t * fr.D[q] + R * (Math.cos(phi) * fr.W[q] + Math.sin(phi) * fr.Q[q]));
+  // long sleeves: follow the arm chain (shoulder -> elbow -> wrist) below the elbow, and when the
+  // sleeve is longer than the arm, place its forearm part compressed so the cuff starts at the
+  // wrist (the extra length gathers there, as a long sleeve does) instead of over the hand
+  const A = B.arm[side], Ls = G.pattern.params.sleeve - CH;
+  let along = (s) => ({ t: tB + s, frame: fr });
+  if (A.elbow && A.wrist && tB + Ls > dist3(A.J, A.elbow) + 2) {
+    const tE = dist3(A.J, A.elbow), D2 = norm3(sub3(A.wrist, A.elbow)), tW = tE + dist3(A.elbow, A.wrist);
+    const fr2 = armFrame(A.elbow, D2), sE = tE - tB;
+    const f = Math.min(1, (tW - PLACE.cuffInset - tE) / Math.max(1e-6, Ls - sE));
+    along = (sm) => (sm <= sE ? { t: tB + sm, frame: fr } : { t: (sm - sE) * f, frame: fr2 });
+  }
+  const atS = (sm, phi, R) => { const { t, frame } = along(sm); return [0, 1, 2].map((q) => frame.J[q] + t * frame.D[q] + R * (Math.cos(phi) * frame.W[q] + Math.sin(phi) * frame.Q[q])); };
   // cap edge: px -> (edge py, placed partner position)
   const partner = new Map();
   for (const s of m.seams) if (s.b.piece === pieceId && (s.b.edge === 'capFront' || s.b.edge === 'capBack')) for (const [ga, gb] of s.pairs) {
@@ -209,7 +224,7 @@ function placeSleeve(G, pieceId, side, B, sdf, X) {
       const sl = sliceX(pc.outline, py) ?? [-bicep / 2, bicep / 2];
       const w = sl[1] - sl[0], R = w / TAU + PLACE.sleeveGap;
       const phi = (TAU * (px - 0.5 * (sl[0] + sl[1]))) / w;
-      P = at(tB + (-CH - py), phi, R);
+      P = atS(-CH - py, phi, R);
     } else {
       const e = edgeAt(px), Z = at(tB, px / Rb, Rb);
       const f = Math.min(1, Math.max(0, (py + CH) / ((e.py + CH) || 1)));
@@ -219,8 +234,48 @@ function placeSleeve(G, pieceId, side, B, sdf, X) {
     }
     X[3 * g] = P[0]; X[3 * g + 1] = P[1]; X[3 * g + 2] = P[2];
     if (partner.has(g)) continue;
-    const t = (P[0] - fr.J[0]) * fr.D[0] + (P[1] - fr.J[1]) * fr.D[1] + (P[2] - fr.J[2]) * fr.D[2];
-    pushOut(X, g, sdf, [0, 1, 2].map((q) => P[q] - fr.J[q] - t * fr.D[q]));
+    const fa = py <= -CH ? along(-CH - py).frame : fr;
+    const t = (P[0] - fa.J[0]) * fa.D[0] + (P[1] - fa.J[1]) * fa.D[1] + (P[2] - fa.J[2]) * fa.D[2];
+    pushOut(X, g, sdf, [0, 1, 2].map((q) => P[q] - fa.J[q] - t * fa.D[q]));
+  }
+}
+
+/**
+ * Hood panel (after the body pieces): its neck edge on the placed neckline partners, the panel
+ * lofted up from there, tilted back by HOOD.tilt, flaring out like a hood (head room) and closing
+ * towards the centre plane at the crown, so the crown seam starts nearly closed. The hood starts
+ * "up" with no head to rest on (the head is not a collider): gravity drops it onto the neck and
+ * upper back while it drapes.
+ */
+export const HOOD = { tilt: 45 * Math.PI / 180, flare: 5.5, base: 1.5, close: 0.85 };
+function placeHood(G, pieceId, B, sdf, X) {
+  const m = G.mesh, o = m.offsets[pieceId], cnt = m.pieces[pieceId].vertices.length / 2, V = m.vertices;
+  const H = G.pattern.params.hood.height;
+  const partner = new Map();
+  for (const s of m.seams) if (s.b.piece === pieceId && (s.a.piece === 'front' || s.a.piece === 'back')) for (const [ga, gb] of s.pairs) partner.set(gb, ga);
+  const edge = [...partner.entries()].map(([gb, ga]) => ({ u: Math.abs(V[2 * gb]), P: [X[3 * ga], X[3 * ga + 1], X[3 * ga + 2]], g: gb })).sort((a, b) => a.u - b.u);
+  const uMax = edge.at(-1).u;
+  const baseAt = (u) => {
+    if (u >= uMax) return edge.at(-1).P;
+    let i = 1;
+    while (i < edge.length - 1 && edge[i].u < u) i++;
+    const a = edge[i - 1], b = edge[i], t = Math.min(1, Math.max(0, (u - a.u) / ((b.u - a.u) || 1)));
+    return a.P.map((v, q) => v + (b.P[q] - v) * t);
+  };
+  const U = [0, Math.cos(HOOD.tilt), -Math.sin(HOOD.tilt)];
+  for (let k = 0; k < cnt; k++) {
+    const g = o + k, u = Math.abs(V[2 * g]), py = V[2 * g + 1];
+    if (partner.has(g)) { const q = partner.get(g); X[3 * g] = X[3 * q]; X[3 * g + 1] = X[3 * q + 1]; X[3 * g + 2] = X[3 * q + 2]; continue; }
+    const b = baseAt(u);
+    const rx = b[0], rz = b[2] - B.zn, rl = Math.hypot(rx, rz) || 1;
+    const r = [rx / rl, 0, rz / rl];
+    const lat = Math.min(1, Math.max(0, py / H)), back = Math.max(0, u - uMax);
+    const off = HOOD.base + HOOD.flare * Math.sin(Math.PI * Math.min(1, lat * 1.1));
+    const P = [0, 1, 2].map((q) => b[q] + U[q] * py + r[q] * off);
+    P[2] -= back; // the crown bulge behind the centre-back neck point
+    P[0] *= 1 - HOOD.close * sstep(lat, 0.55, 1);
+    X[3 * g] = P[0]; X[3 * g + 1] = P[1]; X[3 * g + 2] = P[2];
+    pushOut(X, g, sdf, r);
   }
 }
 
@@ -230,6 +285,7 @@ export function placePattern(G, B, sdf) {
   placeTorso(G, B, sdf, X);
   placeSleeve(G, 'sleeveL', 0, B, sdf, X);
   placeSleeve(G, 'sleeveR', 1, B, sdf, X);
+  for (const id of ['hoodL', 'hoodR']) if (G.mesh.offsets[id] !== undefined) placeHood(G, id, B, sdf, X);
   let inside = 0, minD = Infinity, maxGap = 0;
   for (let g = 0; g < G.mesh.vertexCount; g++) {
     const d = sdfAt(sdf, X[3 * g], X[3 * g + 1], X[3 * g + 2]);

@@ -9,7 +9,7 @@ import { garmentMeasures } from './measure.js';
 
 let sdfCache = { key: null, sdf: null };
 
-/** Regions of the readout: 0 chest, 1 waist, 2 hem / hips, 3 shoulders, 4 sleeves. */
+/** Regions of the readout: 0 chest, 1 waist, 2 hem / hips, 3 shoulders, 4 sleeves (255: none, the hood). */
 export const REGIONS = ['chest', 'waist', 'hem', 'shoulders', 'sleeves'];
 function vertexRegions(G) {
   const m = G.mesh, V = m.vertices, out = new Uint8Array(m.vertexCount);
@@ -17,7 +17,8 @@ function vertexRegions(G) {
   const cw = 0.5 * (lv.chest + lv.waist), wh = 0.5 * (lv.waist + lv.hem);
   for (let g = 0; g < m.vertexCount; g++) {
     const y = V[2 * g + 1];
-    out[g] = m.vertexPiece[g] >= 2 ? 4 : y > lv.underarm ? 3 : y > cw ? 0 : y > wh ? 1 : 2;
+    const kind = m.vertexKind[g];
+    out[g] = kind === 2 ? 255 : kind === 1 ? 4 : y > lv.underarm ? 3 : y > cw ? 0 : y > wh ? 1 : 2;
   }
   return out;
 }
@@ -31,7 +32,8 @@ export class DrapeJob {
     this.sdfMs = sdfCache.ms;
     this.req = req;
     this.D = new Drape(req.garment, req.size, body, { h: req.h, sdf: sdfCache.sdf, cloth: clothOpt });
-    this.mesh = { n: this.D.cloth.n, triangles: this.D.G.mesh.triangles, rep: this.D.cloth.rep, fields: edgeFields(this.D.G), vertexPiece: this.D.G.mesh.vertexPiece };
+    this.mesh = { n: this.D.cloth.n, triangles: this.D.G.mesh.triangles, rep: this.D.cloth.rep, fields: edgeFields(this.D.G), vertexPiece: this.D.G.mesh.vertexPiece,
+      vertexKind: this.D.G.mesh.vertexKind, pieceOrder: this.D.G.mesh.pieceOrder, uv: this.D.G.mesh.vertices };
   }
 
   get done() { return this.D.done; }
@@ -44,12 +46,13 @@ export class DrapeJob {
   finish() {
     const D = this.D, c = D.cloth, body = this.req.body;
     const t0 = Date.now();
-    const vp = D.G.mesh.vertexPiece;
-    const bind = bindCloth(c.x, c.n, body.pos, body.tris, (i, k) => (vp[i] < 2 ? k === 0 : k < 2), body.triClass);
+    const vk = D.G.mesh.vertexKind, longSleeve = D.G.pattern.params.sleeve > 40;
+    // body and hood bind to the torso / legs / neck; sleeves to the upper arm too, long sleeves also to the forearm / hand
+    const bind = bindCloth(c.x, c.n, body.pos, body.tris, (i, k) => (vk[i] !== 1 ? k === 0 : k < (longSleeve ? 3 : 2)), body.triClass);
     const fit = clothFit(c, D.sdf, bind.dist);
     const cover = bodyCover(c.x, c.n, freeEdgeDist(this.mesh.fields, c.n), body.pos);
     const reg = vertexRegions(D.G), maxS = new Float64Array(REGIONS.length), sumS = new Float64Array(REGIONS.length), cnt = new Float64Array(REGIONS.length);
-    for (let k = 0; k < reg.length; k++) { const e = fit.strain[k]; maxS[reg[k]] = Math.max(maxS[reg[k]], e); sumS[reg[k]] += e; cnt[reg[k]]++; }
+    for (let k = 0; k < reg.length; k++) { if (reg[k] === 255) continue; const e = fit.strain[k]; maxS[reg[k]] = Math.max(maxS[reg[k]], e); sumS[reg[k]] += e; cnt[reg[k]]++; }
     const pen = D.penetration();
     let maxSeamGap = 0;
     for (let q = 0; q < c.pairs.length; q += 2) { const a = c.pairs[q], b = c.pairs[q + 1]; maxSeamGap = Math.max(maxSeamGap, Math.hypot(c.x[3 * a] - c.x[3 * b], c.x[3 * a + 1] - c.x[3 * b + 1], c.x[3 * a + 2] - c.x[3 * b + 2])); }

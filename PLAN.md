@@ -1163,3 +1163,30 @@ never the simulation in progress.**
   hoodie is a new garment type (split zip fronts, hood, long sleeves + rib cuffs, waistband,
   pockets; pipeline is t-shirt specific: PIECE_IDS, placement, fixed 160 g/m² density in
   solver.js). Asked the user for the product details and to confirm the work package.
+- 2026-11-29 (user: SI hooded full zip, sizes S–XXL from the shop's chart — 총장 63.5–74.5,
+  어깨너비 42–48, 가슴단면 51.5–63 (flat, x 2), 소매길이 61.5–67.5; "a hooded jacket, so thicker,
+  with a wappen on the left upper arm"; estimate its cloth weight). **New garment type `hoodie`**
+  (`public/garments/si-hooded-full-zip.json`): `pattern.js` drafts the body with the neckline split
+  at the centres (edges `neckline{L,R}`, kind `neckseam`) and two hood panels (`hoodL` / `hoodR`:
+  neckFront + neckBack edges whose lengths equal the front / back neckline halves exactly, crown
+  seam, free rib-faced opening); seams F / G (hood to front / back neck, **hinges**: no flat-rest
+  bending across them, so the hood folds over the neck) and H (crown); `pieceIds()` / `vertexKind`
+  (0 body, 1 sleeve, 2 hood) replace "piece index >= 2 = sleeve" in job / drape / live; per-garment
+  fabric (`drape.js fabricOptions`: density from gsm, bending / bendStiffness, thickness, rib
+  bands); long sleeves placed along shoulder -> elbow -> wrist (joint heads now in
+  `clothBodyInput`), the forearm part compressed so the cuff starts at the wrist; the hood placed
+  upright tilted 45° back, pushed back and down during the sewing (a "hand putting the hood down",
+  3,500 cm/s² at the top, released 1.5 s after the weld; the drape gets 1.5 s more) — without it
+  the hood, with no head inside, flops forward and crushes. bendStiffness 1.5 (3–6 made the closed
+  hood a free-standing tube on the 2 cm mesh). Render: centre-front zip, rib cuffs / waistband /
+  hood opening, the patch (shader, from a new `gUV` attribute: piece code + pattern coordinates);
+  pattern sheet with the hood panels; fit: rib-aware waistband / cuff thresholds, the cuff compared
+  with the wrist girth measured on the body (`wristGirth`), region labels Waistband / Cuffs.
+  Female M: 3,440 particles, seams closed, 0 inside, hood top 7.8 cm above the HPS, sleeve
+  stretch 7.7 %, chest +1.2 %, length −0.9 %; male XL: 4,040 particles, 0 inside; recommended M
+  (female default). Live in the page: walk / run, 0–1 watchdog restarts (re-dressed). **Weight
+  estimate** (pattern area x fabric weights): M ≈ 580 g (1.28 m² fabric: 455 g fleece at 380 g/m²,
+  72 g double rib, 41 g zip, 12 g trims); S 539, L 617, XL 662, XXL 712 g; ±50 g for 350–420 g/m²
+  fleece, +65 g with a lined hood. Shown in the Fit tab. New test `test/hoodie.test.mjs`; all 8
+  suites pass. Colour (melange grey) and fabric weight are assumptions (the shop page is not
+  reachable from the session).

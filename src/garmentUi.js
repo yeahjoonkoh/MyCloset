@@ -22,11 +22,13 @@ const TIPS = {
 const STRAIN_TICKS = ['10 % stretch', '6 %', 'relaxed', '3 cm off', '6 cm off'];
 const icon = (markup, cls = 'ic') => { const s = el('span', { className: cls, ariaHidden: 'true' }); s.innerHTML = markup; return s; };
 
-/** Small t-shirt picture in a colour (cart cards, Fit header). */
-export function teeThumb(color) {
+/** Small garment picture in a colour (cart cards, Fit header): a t-shirt or a hooded zip jacket. */
+export function teeThumb(color, type = 'tshirt') {
   const s = el('span', { className: 'thumb', ariaHidden: 'true' });
   s.style.setProperty('--tee', color);
-  s.innerHTML = '<svg viewBox="0 0 64 64"><path d="M23 9c2 4 5.5 6 9 6s7-2 9-6l11 5 8 13-8 5-4-5v28H16V27l-4 5-8-5 8-13 11-5Z" fill="var(--tee)" stroke="rgba(0,0,0,.18)" stroke-width="1.2" stroke-linejoin="round"/><path d="M23 9c2 4 5.5 6 9 6s7-2 9-6" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="1.6"/></svg>';
+  s.innerHTML = type === 'hoodie'
+    ? '<svg viewBox="0 0 64 64"><path d="M22 12c1-6 5-9 10-9s9 3 10 9l10 4 6 12 4 26-7 1-5-24v30H16V31l-5 24-7-1 4-26 6-12 8-4Z" fill="var(--tee)" stroke="rgba(0,0,0,.2)" stroke-width="1.2" stroke-linejoin="round"/><path d="M22 12c2 5 6 8 10 8s8-3 10-8" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="1.5"/><path d="M32 20v41" stroke="rgba(0,0,0,.45)" stroke-width="1.4"/><path d="M16 55h32M8.5 51l6.5 1M55.5 51l-6.5 1" stroke="rgba(0,0,0,.25)" stroke-width="2.4"/><rect x="47" y="21" width="5" height="6" rx="1.2" fill="#1b1d22"/></svg>'
+    : '<svg viewBox="0 0 64 64"><path d="M23 9c2 4 5.5 6 9 6s7-2 9-6l11 5 8 13-8 5-4-5v28H16V27l-4 5-8-5 8-13 11-5Z" fill="var(--tee)" stroke="rgba(0,0,0,.18)" stroke-width="1.2" stroke-linejoin="round"/><path d="M23 9c2 4 5.5 6 9 6s7-2 9-6" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="1.6"/></svg>';
   return s;
 }
 
@@ -156,6 +158,11 @@ export function createClothing(slots, garment, h) {
   const api = {
     /** Rebuild the size buttons for a garment JSON (cart items can have their own charts). */
     setData(data) {
+      // region names from the garment (a hoodie: "Waistband", "Cuffs") where it has its own
+      for (const [id, label] of ROWS) {
+        const own = data.type === 'hoodie' ? data.fit?.regions?.[id]?.label : null;
+        cells[id].row.querySelector('.fl-name').textContent = own ?? label;
+      }
       sizes = segmented(data.sizes.map((s) => [s.id, s.id, `${data.name} ${s.id}: chest ${s.chest}, length ${s.length}, shoulder ${s.shoulder} cm`]), (id) => h.onSize(id), { label: 'Size', cls: 'sizes full' });
       sizeHost.replaceChildren(sizes.node);
     },
@@ -163,9 +170,17 @@ export function createClothing(slots, garment, h) {
     setItem(it, cartSize) {
       item = it;
       current.cartSize = cartSize;
-      thumbHost.replaceChildren(teeThumb(it.color));
+      thumbHost.replaceChildren(teeThumb(it.color, it.garment?.type));
       wearName.textContent = it.name;
       wearSub.textContent = `${it.colorName} · ${fitLabel(it.fitType)}`;
+      api._weight();
+    },
+    /** Estimated garment weight of the selected size, when the garment data has one. */
+    _weight() {
+      if (!item) return;
+      const w = item.garment?.sizes?.find((x) => x.id === current.size)?.weightG;
+      wearSub.textContent = `${item.colorName} · ${fitLabel(item.fitType)}${w ? ` · ≈ ${w} g (${current.size})` : ''}`;
+      wearSub.title = w ? 'Estimated garment weight (fabric area x fabric weight + rib, zip and trims)' : '';
     },
     setCartSize(s) { current.cartSize = s; api._foot(); },
     _foot() {
@@ -199,6 +214,7 @@ export function createClothing(slots, garment, h) {
       legend.hidden = !(r.on && r.fitMap);
       current.size = r.size;
       sizes.set(r.size);
+      api._weight();
       const rec = r.recommended?.size;
       for (const b of sizes.btns) {
         const isRec = b.dataset.id === rec;

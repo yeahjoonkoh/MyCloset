@@ -50,14 +50,15 @@ export class LiveSim {
   constructor(job, collider, bind, names, opt = {}) {
     this.P = { ...LIVE, ...opt, wd: { ...LIVE.wd, ...opt.wd } };
     const c = (this.c = job.D.cloth);
+    if (opt.thickness === undefined) this.P.thickness = Math.max(LIVE.thickness, c.P.thickness + 0.15); // thick fabric: larger skin offset
     this.self = this.P.G ? makeSelfCollision(c, this.P.G, { every: this.P.selfEvery }) : job.D.self;
     this.coll = collider;
     this.bendComp = Float64Array.from(c.bendComp, (v) => v * this.P.bendScale);
     this.SI = bind.SI; this.SW = bind.SW;
     const n = (this.n = c.n), nb = (this.nb = names.length);
-    // preferred collider part per particle: sleeves their arm (+x = left), body pieces the torso
-    const vp = this.P.G?.mesh.vertexPiece, u0x = this.P.u0 ?? c.x;
-    collider.attach(n, vp ? Int8Array.from({ length: n }, (_, i) => (vp[i] >= 2 ? (u0x[3 * i] > 0 ? 1 : 2) : 0)) : null);
+    // preferred collider part per particle: sleeves their arm (+x = left), body pieces and the hood the torso
+    const vk = this.P.G?.mesh.vertexKind, u0x = this.P.u0 ?? c.x;
+    collider.attach(n, vk ? Int8Array.from({ length: n }, (_, i) => (vk[i] === 1 ? (u0x[3 * i] > 0 ? 1 : 2) : 0)) : null);
     this.u0 = Float32Array.from(this.P.u0 ?? c.x); // the settled drape = local shape at the rest pose
     this.car = new ClusterSet();
     const remap = boneRemap(names, LEGS);

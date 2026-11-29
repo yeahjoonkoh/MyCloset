@@ -20,7 +20,7 @@ export function createCart(slot, cart, h) {
     const btn = el('button', { type: 'button', className: 'btn primary sm try' });
     btn.addEventListener('click', () => h.onTry(it));
     const card = el('article', { className: 'cart-item' }, [
-      teeThumb(it.color),
+      teeThumb(it.color, it.garment?.type),
       el('div', { className: 'ci-text' }, [
         el('div', { className: 'ci-name', textContent: it.name }),
         el('div', { className: 'ci-sub', textContent: `${it.colorName} · ${fitLabel(it.fitType)}` }),

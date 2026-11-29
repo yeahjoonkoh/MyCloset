@@ -150,7 +150,7 @@ export class Stitched {
     const g = this.garment, p = g.cur, body = g.lastBody;
     if (!p?.fit || !body) return;
     this._ensureWorker();
-    const inp = clothBodyInput(p.S, p.fit, { rest: body.rest, normals: body.normals, scale: body.scale, garment: g.data, size: g.size });
+    const inp = clothBodyInput(p.S, p.fit, { rest: body.rest, normals: body.normals, scale: body.scale, garment: g.data, size: g.size, heads: body.heads });
     const id = ++this.jobId, h = this.hd ? 1 : 2;
     // while the body is posed, the sewing (done at rest) is not shown: the old cloth stays on the body
     const keep = Boolean(this.settled) && this.posed() && this.cloth.body === p.mesh;

@@ -7,7 +7,7 @@ body by cloth simulation, with a fit map.
 
 The app is a three-step flow: **1 Body** (a pop-up asks for body type, height and weight; the
 avatar is estimated from them and the measurement groups glow until you adjust them to your real
-body), **2 Cart** (the cart: a CDG slim-fit T-shirt to try on) and **3 Fit** (size picker with the
+body), **2 Cart** (the cart: a CDG slim-fit T-shirt and an SI hooded full-zip jacket to try on) and **3 Fit** (size picker with the
 recommended size, a fit summary per region and a fit heat-map). Only the settled drape is shown; a
 "fitting" veil covers the view while the cloth is simulated. Developer mode (`?dev` or the `</>`
 button) adds an Advanced tab with the simulation controls and numbers.
@@ -30,7 +30,7 @@ not work, which is why Vite is started with `node` directly. The first start can
 Tests:
 
 ```bash
-for t in solver skeleton spring garment pattern cloth; do node test/$t.test.mjs; done
+for t in solver skeleton spring garment pattern cloth live hoodie; do node test/$t.test.mjs; done
 ```
 
 ## Live site
@@ -47,6 +47,7 @@ Every push to `main` builds the viewer and publishes it to GitHub Pages
 | `public/garments/tshirt.json` | size chart and pattern parameters |
 | `public/garments/cart.json` | demo cart: products built from a garment JSON (colour, fit, size-chart delta, optional price) |
 | `public/garments/cdg-tshirt-slim.json` | CDG T-shirt, slim fit (XXS–2XL from the brand's size chart) |
+| `public/garments/si-hooded-full-zip.json` | SI Hooded Full Zip: thick fleece jacket, hood, centre-front zip, patch on the left arm (S–XXL from the brand's chart; fabric and weight estimated) |
 | `blender/` | headless Blender 5.3 + MPFB2 build of the bodies (`build_bodies.py`) and clips (`build_animations.py`) |
 | `tools/fit_estimator.py` | fits the height/weight estimator on ANSUR II (`data/ansur/`) |
 | `test/` | node tests |

@@ -6,12 +6,17 @@
 
 import { add, mul, sub, norm, dist, bbox, pointAt } from './patternGeom.js';
 
-export const SEAM_COLORS = { shoulder: '#c2410c', side: '#2563eb', capFront: '#15803d', capBack: '#7e22ce', underarm: '#be185d' };
+export const SEAM_COLORS = { shoulder: '#c2410c', side: '#2563eb', capFront: '#15803d', capBack: '#7e22ce', underarm: '#be185d',
+  hoodNeckFront: '#0e7490', hoodNeckBack: '#a16207', crown: '#4d7c0f' };
 const INK = '#1f1f1d', MUTED = '#74746f';
 const SEAM_KEY = [
   ['shoulder', 'A', 'Shoulder', 'front ↔ back'], ['side', 'B', 'Side seam', 'front ↔ back'],
   ['capFront', 'C', 'Front armhole', 'sleeve cap, front half'], ['capBack', 'D', 'Back armhole', 'sleeve cap, back half'],
   ['underarm', 'E', 'Sleeve underarm', 'front edge ↔ back edge'],
+];
+const HOOD_KEY = [
+  ['hoodNeckFront', 'F', 'Hood to front neck', 'hood neck edge ↔ front neckline (to the zip)'],
+  ['hoodNeckBack', 'G', 'Hood to back neck', 'hood neck edge ↔ back neckline'], ['crown', 'H', 'Hood crown', 'left ↔ right hood panel'],
 ];
 const TAG_AT = { side: 0.5, armhole: 0.5, cap: 0.5, underarm: 0.5, shoulder: 0.5 };
 const f = (v) => String(Math.round(v * 100) / 100);
@@ -29,7 +34,14 @@ export function layoutSheet(drafts) {
   org.sleeveL = [-SL.x0 + 3, row2 - SL.y1];
   org.sleeveR = [org.sleeveL[0] + SL.x1 + gap - SR.x0, row2 - SR.y1];
   const bodyW = org.back[0] + B.x1;
-  const legend = [org.sleeveR[0] + SR.x1 + gap, row2];
+  let right = org.sleeveR[0] + SR.x1;
+  if (drafts[0].pieces.hoodL) { // hood panels next to the sleeves
+    const HL = ext('hoodL'), HR = ext('hoodR');
+    org.hoodL = [right + gap - HL.x0, row2 - HL.y1];
+    org.hoodR = [org.hoodL[0] + HL.x1 + gap - HR.x0, row2 - HR.y1];
+    right = org.hoodR[0] + HR.x1;
+  }
+  const legend = [right + gap, row2];
   const x1 = Math.max(bodyW, legend[0] + 50) + 4;
   const y0 = Math.min(org.sleeveL[1] + SL.y0, org.sleeveR[1] + SR.y0) - 11;
   return { org, legend, x0: -4, y0, x1, y1: top, w: x1 + 4, h: top - y0 };
@@ -96,7 +108,7 @@ export function patternSvg(drafts, sizeId, o = {}) {
     out.push(`<path class="fill" d="${poly(pc.outline, id)}"/>`);
     if (o.allowance !== false) out.push(`<path class="cut" d="${poly(pc.allowance, id)}"/>`);
     if (o.compare) {
-      const hems = drafts.map((g) => g.pieces[id].edges.find((e) => e.kind === 'hem').points.at(-1));
+      const hems = drafts.map((g) => (g.pieces[id].edges.find((e) => e.kind === 'hem') ?? g.pieces[id].edges[0]).points.at(-1));
       const lx = Math.max(...hems.map((h) => h[0])) + 3.2;
       for (const [k, g] of drafts.entries()) {
         out.push(`<path class="grade${g.size === sizeId ? ' on' : ''}" d="${poly(g.pieces[id].outline, id)}"/>`);
@@ -201,7 +213,7 @@ function legend(d, { L, u, text, out, P, sizeId, o }) {
   y -= row;
   text([lx, y], null, `allowance ${A.seam} (neck ${A.neckline}, hems ${A.hem}) · cap ease ${f(d.cap.ease)}`, 't-sub');
   y -= row * 1.5;
-  for (const [type, letter, name, what] of SEAM_KEY) {
+  for (const [type, letter, name, what] of d.pieces.hoodL ? [...SEAM_KEY, ...HOOD_KEY] : SEAM_KEY) {
     out.push(`<g data-seam-type="${type}"><rect x="${f(lx - L.x0)}" y="${f(L.y1 - y - 5.5 * u)}" width="${f(22 * u)}" height="${f(13 * u)}" rx="${f(6.5 * u)}" fill="${SEAM_COLORS[type]}"/>`
       + `<text x="${f(lx - L.x0 + 11 * u)}" y="${f(L.y1 - y + 4 * u)}" class="t-tag" text-anchor="middle">${letter}</text></g>`);
     out.push(`<text x="${f(lx - L.x0 + 30 * u)}" y="${f(L.y1 - y + 4 * u)}" class="t-leg">${esc(name)}<tspan class="t-legm"> · ${esc(what)}</tspan></text>`);

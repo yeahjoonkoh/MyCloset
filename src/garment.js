@@ -81,7 +81,10 @@ export class Garment {
     this.uniforms = {
       gMapOn: { value: 0 }, gRamp: rampUniform(),
       gRib: { value: data.shape.ribWidth }, gStitch: { value: data.shape.stitchFromEdge },
+      gBands: { value: new THREE.Vector3() }, gZip: { value: 0 }, gZipCol: { value: new THREE.Color('#b9b6ae') },
+      gPatch: { value: new THREE.Vector4() }, gPatchCol: { value: new THREE.Color() }, gPatchLine: { value: new THREE.Color() },
     };
+    this._trims(data);
     this.cover = { gCoverOn: { value: 1 }, gCoverMargin: { value: COVER_MARGIN_CM } };
     this.material = this._material();
     this.depthMaterial = this._depthMaterial();
@@ -235,8 +238,20 @@ export class Garment {
     this.size = ids.includes(size) ? size : ids.includes(this.size) ? this.size : (data.defaultSize ?? ids[0]);
     this.uniforms.gRib.value = data.shape.ribWidth;
     this.uniforms.gStitch.value = data.shape.stitchFromEdge;
+    this._trims(data);
     this.setColor(data.color);
     this.markBodyDirty();
+  }
+
+  /** Trim uniforms of the stitched cloth: rib bands, centre-front zip, the sleeve patch (wappen). */
+  _trims(data) {
+    const u = this.uniforms, rib = data.fabric?.rib?.width, w = data.trim?.wappen;
+    u.gBands.value.set(rib?.cuff ?? 0, rib?.hem ?? 0, rib?.opening ? Math.max(1.6, rib.opening + 0.8) : 0);
+    u.gZip.value = data.trim?.zip ? 1 : 0;
+    if (w) {
+      u.gPatch.value.set(0, -(w.belowCapTop ?? 9) - 0.5 * w.size[1], w.size[0], w.size[1]);
+      u.gPatchCol.value.set(w.color); u.gPatchLine.value.set(w.border);
+    } else u.gPatch.value.set(0, 0, 0, 0);
   }
 
   /** Fabric colour of every shirt material (shell + the stitched cloth via onColor listeners). */
@@ -289,6 +304,7 @@ export class Garment {
       skinIndex: g.attributes.skinIndex.array, skinWeight: g.attributes.skinWeight.array,
       jiggleW: g.attributes.jiggleW?.array, jiggleArm: g.attributes.jiggleArm?.array,
       bodyChestCm: body.solution.derived?.bust ?? body.solution.predicted.chest, bodyWaistCm: body.solution.predicted.waist,
+      bodyArmLengthCm: body.solution.predicted.armLength,
     };
     if (this.bodyDirty || !p.fit) {
       p.fit = prepareBodyFit(p.S, inp);

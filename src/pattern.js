@@ -1,6 +1,8 @@
 // Parametric sewing-pattern drafting for the crew-neck T-shirt (PLAN.md section 16, WP19, step 1 of
-// pattern-and-stitch). Pure functions, no DOM / three.js. Input: public/garments/tshirt.json and a
-// size id. Output: four pieces (front, back, left / right sleeve) in cm (x right, y up, y = 0 at the
+// pattern-and-stitch) and the hooded full-zip jacket (type "hoodie", Round 11: the same body and
+// set-in sleeves, long sleeves, the neckline split at the centres and two hood panels sewn to it).
+// Pure functions, no DOM / three.js. Input: a garment JSON (public/garments/) and a
+// size id. Output: four pieces (front, back, left / right sleeve; + hoodL / hoodR) in cm (x right, y up, y = 0 at the
 // high point of the shoulder or the cap top, x = 0 on the centre line), each a CCW outline of named
 // edges (lists of cubic Béziers + dense polylines), the seams that join them, notches and allowances.
 // Front / back are full pieces (both halves, symmetric about CF / CB); a piece's +x half is the
@@ -13,6 +15,11 @@ import {
 } from './patternGeom.js';
 
 export const PIECE_IDS = ['front', 'back', 'sleeveL', 'sleeveR'];
+export const HOOD_IDS = ['hoodL', 'hoodR'];
+/** Pieces of a garment, in mesh order (vertexPiece indices). */
+export const pieceIds = (data) => (data.type === 'hoodie' ? [...PIECE_IDS, ...HOOD_IDS] : PIECE_IDS);
+/** Piece kind: 0 body (front / back), 1 sleeve, 2 hood. */
+export const pieceKind = (id) => (id.startsWith('sleeve') ? 1 : id.startsWith('hood') ? 2 : 0);
 const DEG = Math.PI / 180;
 
 /** One size's chart entry + drafting parameters (per-size maps resolved). */
@@ -29,6 +36,7 @@ export function resolveParams(data, sizeId) {
     waistLevel: data.levels.waistBelowHps[sizeId], armholeDepth: r(p.armholeDepth),
     chestBelowArmhole: r(p.chestBelowArmhole), slopeDeg: r(p.shoulderSlopeDeg), capEase: r(p.capEase),
     neckline: p.neckline, armhole: p.armhole, cap: p.cap, notch: p.armholeNotch, allowance: p.allowance,
+    hood: data.type === 'hoodie' ? { ...p.hood, height: s.hoodHeight, depth: s.hoodDepth } : null,
   };
 }
 
@@ -39,13 +47,13 @@ function makeEdge(id, kind, curves, from, to) {
 
 /** Allowance (cm) of an edge kind. */
 function allowanceOf(kind, piece, A) {
-  if (kind === 'neckline') return A.neckline;
+  if (kind === 'neckline' || kind === 'opening') return A.neckline;
   if (kind === 'hem') return piece.startsWith('sleeve') ? A.sleeveHem : A.hem;
   return A.seam;
 }
 
-/** Front or back body piece. */
-function bodyPiece(kind, P) {
+/** Front or back body piece. splitNeck: the neckline is two edges (HPS -> centre, centre -> HPS), sewn to the hood. */
+function bodyPiece(kind, P, splitNeck = false) {
   const [pos, neg] = kind === 'front' ? ['L', 'R'] : ['R', 'L'];
   const s = P.slopeDeg * DEG, hx = P.neckWidth / 2, sx = P.shoulder / 2;
   const HPS = [hx, 0], SP = [sx, -(sx - hx) * Math.tan(s)];
@@ -67,7 +75,10 @@ function bodyPiece(kind, P) {
     makeEdge(`side${pos}`, 'side', side, `HEM_${pos}`, `UA_${pos}`),
     makeEdge(`armhole${pos}`, 'armhole', armhole, `UA_${pos}`, `SP_${pos}`),
     makeEdge(`shoulder${pos}`, 'shoulder', shoulder, `SP_${pos}`, `HPS_${pos}`),
-    makeEdge('neckline', 'neckline', neck, `HPS_${pos}`, `HPS_${neg}`),
+    ...(splitNeck ? [
+      makeEdge(`neckline${pos}`, 'neckseam', [neckHalf], `HPS_${pos}`, centre),
+      makeEdge(`neckline${neg}`, 'neckseam', mirrorRev([neckHalf]), centre, `HPS_${neg}`),
+    ] : [makeEdge('neckline', 'neckline', neck, `HPS_${pos}`, `HPS_${neg}`)]),
     makeEdge(`shoulder${neg}`, 'shoulder', mirrorRev(shoulder), `HPS_${neg}`, `SP_${neg}`),
     makeEdge(`armhole${neg}`, 'armhole', mirrorRev(armhole), `SP_${neg}`, `UA_${neg}`),
     makeEdge(`side${neg}`, 'side', mirrorRev(side), `UA_${neg}`, `HEM_${neg}`),
@@ -144,6 +155,58 @@ function sleevePiece(side, P, cap) {
   };
 }
 
+/** Split a cubic at parameter t (de Casteljau): [left, right]. */
+function splitCubic([p0, p1, p2, p3], t) {
+  const l = (a, b) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const a = l(p0, p1), b = l(p1, p2), c = l(p2, p3), d = l(a, b), e = l(b, c), f = l(d, e);
+  return [[p0, a, d, f], [f, e, c, p3]];
+}
+
+/**
+ * Right hood panel (x = backwards from the front opening, y = up from the neck seam at the front);
+ * the left panel is its mirror. Edges (CCW): neckFront (front opening -> shoulder notch, sewn to the
+ * front neckline half, which ends at the zip), neckBack (shoulder notch -> centre back, sewn to the
+ * back neckline half), crown (centre-back hood seam, up and over to the top of the opening), opening
+ * (free edge, rib-faced, down to the neck). The neck edge lengths equal the neckline halves exactly.
+ */
+function hoodPiece(side, P, neckFrontLen, neckBackLen) {
+  const H = P.hood.height, D = P.hood.depth, rise = P.hood.backRise ?? 3;
+  const total = neckFrontLen + neckBackLen;
+  const neckCurve = (X) => [[0, 0], [0.45 * X, 0], [0.8 * X, 0.35 * rise], [X, rise]];
+  const X = bisect((x) => polyLength(sampleCurves([neckCurve(x)], 64)) - total, 0.5 * total, total, 50);
+  const nc = neckCurve(X);
+  const tN = bisect((t) => polyLength(sampleCurves([splitCubic(nc, t)[0]], 64)) - neckFrontLen, 0, 1, 50);
+  const [nf, nb] = splitCubic(nc, tN);
+  const B0 = [X, rise], Dm = Math.max(D, X + 1.5), T = [P.hood.topSlope ?? 2, H], bulge = P.hood.crownBulge ?? 0.18;
+  const crown = [
+    [B0, [X + 0.5 * (Dm - X), rise + 0.12 * H], [Dm, 0.32 * H], [Dm, 0.5 * H]],
+    [[Dm, 0.5 * H], [Dm, (0.72 + bulge) * H], [0.62 * Dm, H + 0.06 * H], T],
+  ];
+  const opening = [line(T, [0, 0])];
+  const hps = `HPS_${side}`, cb = 'CB_HOOD', cf = `CF_HOOD_${side}`, top = 'HOOD_TOP';
+  let edges = [
+    makeEdge('neckFront', 'neckseam', [nf], cf, hps),
+    makeEdge('neckBack', 'neckseam', [nb], hps, cb),
+    makeEdge('crown', 'crown', crown, cb, top),
+    makeEdge('opening', 'opening', opening, top, cf),
+  ];
+  const mirror = side === 'L';
+  if (mirror) edges = edges.slice().reverse().map((e) => makeEdge(e.id, e.kind, mirrorRev(e.curves), e.to, e.from));
+  const m = mirror ? -1 : 1;
+  return {
+    id: `hood${side}`, name: `Hood ${side === 'L' ? 'left' : 'right'}`, centre: null, side, edges,
+    landmarks: { neckNotch: [m * nf[3][0], nf[3][1]], back: [m * X, rise], top: [m * T[0], H] },
+    levels: { neck: 0, top: H },
+    centreLine: [[m * 0.5 * Dm, 2], [m * 0.5 * Dm, H - 4]],
+    grainline: [[m * 0.45 * Dm, 4], [m * 0.45 * Dm, H - 6]],
+    placement: {
+      body: 'neck / upper back (hood down)', wrap: 'neck edge on the placed neckline, the panel lofted up and back',
+      plusXIs: mirror ? 'front opening' : 'centre back', up: '+y = up from the neck seam',
+      anchors: { neckFront: 'front neckline (to the zip)', neckBack: 'back neckline (to the centre back)', crown: 'centre-back hood seam' },
+    },
+  };
+}
+
 /** Notches as { edge, s (0..1 along the edge), count } plus point / outward normal. */
 function addNotch(piece, edgeId, s, count, label) {
   const e = piece.edges.find((x) => x.id === edgeId);
@@ -172,22 +235,31 @@ const SEAM_TYPES = {
   shoulder: { label: 'A', name: 'Shoulder' }, side: { label: 'B', name: 'Side' },
   capFront: { label: 'C', name: 'Armhole front' }, capBack: { label: 'D', name: 'Armhole back' },
   underarm: { label: 'E', name: 'Sleeve underarm' },
+  hoodNeckFront: { label: 'F', name: 'Hood to front neck' }, hoodNeckBack: { label: 'G', name: 'Hood to back neck' },
+  crown: { label: 'H', name: 'Hood crown' },
 };
 
 /** Draft one size: pieces, seams, notches, allowances and the constraint numbers. */
 export function draftPattern(data, sizeId) {
   const P = resolveParams(data, sizeId);
-  const front = bodyPiece('front', P), back = bodyPiece('back', P);
+  const hoodie = Boolean(P.hood);
+  const front = bodyPiece('front', P, hoodie), back = bodyPiece('back', P, hoodie);
   const armF = front.edges.find((e) => e.id === 'armholeL').length, armB = back.edges.find((e) => e.id === 'armholeL').length;
   const cap = solveCap(P, armF, armB);
   const pieces = { front, back, sleeveL: sleevePiece('L', P, cap), sleeveR: sleevePiece('R', P, cap) };
+  if (hoodie) {
+    const half = (pc, sd) => pc.edges.find((e) => e.id === `neckline${sd}`).length;
+    // the two neckline halves of one side are equal on the left and the right (symmetric pieces)
+    pieces.hoodL = hoodPiece('L', P, half(front, 'L'), half(back, 'L'));
+    pieces.hoodR = hoodPiece('R', P, half(front, 'R'), half(back, 'R'));
+  }
   const E = (pc, id) => pieces[pc].edges.find((e) => e.id === id);
   const seams = [];
-  const seam = (type, side, a, b, notches = []) => {
+  const seam = (type, side, a, b, notches = [], reversed = true, hinge = false) => {
     const ea = E(...a), eb = E(...b), t = SEAM_TYPES[type];
-    seams.push({ id: `${type}${side}`, type, side, label: `${t.label}${side}`, name: `${t.name} ${side === 'L' ? 'left' : 'right'}`,
-      a: { piece: a[0], edge: a[1] }, b: { piece: b[0], edge: b[1] }, reversed: true,
-      lengthA: ea.length, lengthB: eb.length, diff: eb.length - ea.length, notches });
+    seams.push({ id: `${type}${side}`, type, side, label: `${t.label}${side}`, name: `${t.name}${side ? ` ${side === 'L' ? 'left' : 'right'}` : ''}`,
+      a: { piece: a[0], edge: a[1] }, b: { piece: b[0], edge: b[1] }, reversed,
+      lengthA: ea.length, lengthB: eb.length, diff: eb.length - ea.length, notches, ...(hinge ? { hinge } : {}) });
   };
   for (const sd of ['L', 'R']) {
     const fPos = front.posSide === sd, bPos = back.posSide === sd; // is this side the +x half of the piece?
@@ -198,12 +270,18 @@ export function draftPattern(data, sizeId) {
     seam('capFront', sd, ['front', `armhole${sd}`], [`sleeve${sd}`, 'capFront'], [{ s: nf, count: 1, label: 'front' }]);
     seam('capBack', sd, ['back', `armhole${sd}`], [`sleeve${sd}`, 'capBack'], [{ s: nb, count: 2, label: 'back' }]);
     seam('underarm', sd, [`sleeve${sd}`, 'underarmFront'], [`sleeve${sd}`, 'underarmBack']);
+    if (hoodie) { // both run centre -> shoulder notch -> centre back in the same direction
+      // hinge: the hood folds freely over the neck seam (no flat-rest bending across it)
+      seam('hoodNeckFront', sd, ['front', `neckline${sd}`], [`hood${sd}`, 'neckFront'], [], false, true);
+      seam('hoodNeckBack', sd, ['back', `neckline${sd}`], [`hood${sd}`, 'neckBack'], [], false, true);
+    }
   }
+  if (hoodie) seam('crown', '', ['hoodR', 'crown'], ['hoodL', 'crown']);
   for (const sm of seams) for (const n of sm.notches) {
     addNotch(pieces[sm.a.piece], sm.a.edge, n.s, n.count, n.label);
     addNotch(pieces[sm.b.piece], sm.b.edge, 1 - n.s, n.count, n.label);
   }
-  for (const pc of [front, back]) { addNotch(pc, 'neckline', 0.5, 1, pc.centre); addNotch(pc, 'hem', 0.5, 1, pc.centre); }
+  for (const pc of [front, back]) { if (!hoodie) addNotch(pc, 'neckline', 0.5, 1, pc.centre); addNotch(pc, 'hem', 0.5, 1, pc.centre); }
   for (const sd of ['L', 'R']) { const sl = pieces[`sleeve${sd}`]; addNotch(sl, 'capFront', sd === 'R' ? 1 : 0, 1, 'shoulder'); }
   for (const pc of Object.values(pieces)) {
     pc.notches ??= [];

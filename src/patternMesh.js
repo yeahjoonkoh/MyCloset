@@ -5,7 +5,7 @@
 // passes, Delaunay (delaunay.js), triangles outside the sewn outline dropped. Rest positions are the
 // 2D pattern coordinates in cm.
 
-import { draftPattern, PIECE_IDS } from './pattern.js';
+import { draftPattern, pieceIds, pieceKind } from './pattern.js';
 import { delaunay } from './delaunay.js';
 import { resample, pointInPolygon, polyDist } from './patternGeom.js';
 
@@ -128,6 +128,7 @@ export function buildGarmentPattern(data, sizeId, opt = {}) {
   const pattern = draftPattern(data, sizeId);
   const h = opt.h ?? data.pattern?.mesh?.target ?? MESH_DEFAULTS.h;
   const counts = edgeCounts(pattern, h);
+  const PIECE_IDS = pieceIds(data);
   const pieces = {}, offsets = {};
   let total = 0;
   for (const id of PIECE_IDS) {
@@ -146,12 +147,13 @@ export function buildGarmentPattern(data, sizeId, opt = {}) {
     const ia = pieces[s.a.piece].edges[s.a.edge], ib = pieces[s.b.piece].edges[s.b.edge];
     const n = ia.length - 1;
     const pairs = ia.map((va, k) => [va + offsets[s.a.piece], ib[s.reversed ? n - k : k] + offsets[s.b.piece]]);
-    return { id: s.id, label: s.label, name: s.name, a: s.a, b: s.b, reversed: s.reversed, segments: n, lengthA: s.lengthA, lengthB: s.lengthB, pairs };
+    return { id: s.id, label: s.label, name: s.name, a: s.a, b: s.b, reversed: s.reversed, hinge: Boolean(s.hinge), segments: n, lengthA: s.lengthA, lengthB: s.lengthB, pairs };
   });
   return {
     garment: data.id, size: sizeId, units: 'cm', h, pattern,
     mesh: {
       pieces, offsets, pieceOrder: PIECE_IDS, vertexCount: total, vertices, vertexPiece: piece,
+      vertexKind: Uint8Array.from(piece, (k) => pieceKind(PIECE_IDS[k])), // 0 body, 1 sleeve, 2 hood
       triangles: Int32Array.from(tris), seams,
     },
     placement: Object.fromEntries(PIECE_IDS.map((id) => [id, pattern.pieces[id].placement])),

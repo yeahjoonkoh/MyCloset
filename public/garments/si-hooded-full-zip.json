@@ -1,0 +1,285 @@
+{
+  "version": 1,
+  "id": "si-hooded-full-zip",
+  "type": "hoodie",
+  "name": "SI Hooded Full Zip",
+  "fitType": "regular",
+  "gender": "unisex",
+  "note": "SI hooded full-zip jacket (thick fleece), sizes S-XXL. From the brand's size chart (cm): total length 총장 (taken from HPS), shoulder width 어깨너비, chest 가슴단면 (flat; x 2 = circumference), sleeve length 소매길이 (from the shoulder seam, including the cuff). Not in the chart, derived for a rib-trimmed jacket: waist = chest - 2 (straight body), hem = chest - 14 (relaxed 6 cm rib waistband gathers the body), bicep = 0.40 x chest, sleeveOpening = relaxed rib cuff circumference 20-24, neck width 19-21 and front neck drop 8.5-10.5 (the hood is sewn into it; the front is closed by the zip), hood height 34.5-36.5 and hood half depth 24-26 (flat hood panel). Body / sleeves stay set-in sleeves; the zip is a closed centre-front zip (the front is one piece, the zip is rendered); the patch (wappen) sits on the left upper arm.",
+  "color": "#8c8d8f",
+  "insideColor": "#6f7072",
+  "fabric": {
+    "name": "cotton-poly fleece (heavy, brushed back)",
+    "gsm": 380,
+    "stretch": 0.03,
+    "bendStiffness": 1.5,
+    "thickness": 0.55,
+    "rib": {
+      "name": "1x1 rib (cuffs, waistband, hood opening)",
+      "gsm": 420,
+      "width": {
+        "cuff": 7,
+        "hem": 6,
+        "opening": 1.2
+      }
+    },
+    "zip": {
+      "name": "#5 metal zip with cotton tape",
+      "gPerCm": 0.65
+    },
+    "note": "gsm = fabric weight in g/m^2. Not given by the shop; estimated for a 'thick' hooded jacket: heavy brushed fleece 350-420 g/m^2 (380 used). bendStiffness: bending compliance divider vs the 160 g/m^2 jersey. Fabric tests put heavy sweatshirt fleece at ~3-5x the bending rigidity of light jersey, but on the 2 cm simulation mesh the bending model reads stiffer than the fabric: at 3-6 the closed hood stood up as a free-standing tube with no head inside; 1.5 lets it fold back over the neck like a real hood (the weight, 2.4x the jersey's, is fully used). thickness: collision skin offset (cm). rib.width.opening: stiff band along the hood opening (cm).",
+    "weightNote": "weightG (per size) is an estimate, computed from the drafted pattern: cut area of every piece (sewn outline + seam allowance) x 380 g/m^2 fleece, the cuffs (7 cm) and the waistband (6 cm) as double-layer 420 g/m^2 rib instead of fleece, a #5 metal zip (0.65 g/cm + 6 g pull / stops) and 12 g of thread, labels and the patch. M: 1.28 m^2 of fabric -> 455 g fleece + 72 g rib + 41 g zip + 12 g = ~580 g. With 350-420 g/m^2 fleece M is ~545-630 g; a lined hood adds ~65 g."
+  },
+  "levels": {
+    "chestBelowHps": {
+      "S": 21,
+      "M": 22,
+      "L": 23,
+      "XL": 24,
+      "XXL": 25
+    },
+    "waistBelowHps": {
+      "S": 40,
+      "M": 42,
+      "L": 44,
+      "XL": 46,
+      "XXL": 48
+    }
+  },
+  "defaults": {
+    "neckDropBack": 2.5
+  },
+  "sizes": [
+    {
+      "id": "S",
+      "chest": 103.0,
+      "waist": 101.0,
+      "hem": 89.0,
+      "length": 63.5,
+      "shoulder": 42,
+      "sleeve": 61.5,
+      "sleeveOpening": 20,
+      "bicep": 41.0,
+      "neckWidth": 19.0,
+      "neckDropFront": 8.5,
+      "hoodHeight": 34.5,
+      "hoodDepth": 24.0,
+      "weightG": 539
+    },
+    {
+      "id": "M",
+      "chest": 107.0,
+      "waist": 105.0,
+      "hem": 93.0,
+      "length": 67,
+      "shoulder": 43,
+      "sleeve": 63.5,
+      "sleeveOpening": 21,
+      "bicep": 43.0,
+      "neckWidth": 19.5,
+      "neckDropFront": 9.0,
+      "hoodHeight": 35.0,
+      "hoodDepth": 24.5,
+      "weightG": 579
+    },
+    {
+      "id": "L",
+      "chest": 113.0,
+      "waist": 111.0,
+      "hem": 99.0,
+      "length": 68.5,
+      "shoulder": 44,
+      "sleeve": 66,
+      "sleeveOpening": 22,
+      "bicep": 45.0,
+      "neckWidth": 20.0,
+      "neckDropFront": 9.5,
+      "hoodHeight": 35.5,
+      "hoodDepth": 25.0,
+      "weightG": 617
+    },
+    {
+      "id": "XL",
+      "chest": 120,
+      "waist": 118,
+      "hem": 106,
+      "length": 71,
+      "shoulder": 46,
+      "sleeve": 66.5,
+      "sleeveOpening": 23,
+      "bicep": 48.0,
+      "neckWidth": 20.5,
+      "neckDropFront": 10.0,
+      "hoodHeight": 36.0,
+      "hoodDepth": 25.5,
+      "weightG": 662
+    },
+    {
+      "id": "XXL",
+      "chest": 126,
+      "waist": 124,
+      "hem": 112,
+      "length": 74.5,
+      "shoulder": 48,
+      "sleeve": 67.5,
+      "sleeveOpening": 24,
+      "bicep": 50.5,
+      "neckWidth": 21.0,
+      "neckDropFront": 10.5,
+      "hoodHeight": 36.5,
+      "hoodDepth": 26.0,
+      "weightG": 712
+    }
+  ],
+  "defaultSize": "M",
+  "fit": {
+    "note": "Ease = garment - body (cm). Each class starts at its threshold; below 'snug' = too tight (for girths 'snug' defaults to -stretch x garment). Length ease = garment length - the length that would put the hem at idealHemAboveCrotchCm.",
+    "idealHemAboveCrotchCm": 6,
+    "regions": {
+      "chest": {
+        "label": "Chest",
+        "regular": 4,
+        "loose": 16,
+        "oversized": 26
+      },
+      "waist": {
+        "label": "Waist",
+        "regular": 4,
+        "loose": 22,
+        "oversized": 34
+      },
+      "hem": {
+        "label": "Waistband",
+        "snug": -26,
+        "regular": -16,
+        "loose": 4,
+        "oversized": 14,
+        "note": "6 cm rib waistband: meant to be smaller than the hips (it stretches ~25 %)"
+      },
+      "shoulders": {
+        "label": "Shoulders",
+        "snug": -4,
+        "regular": -1.5,
+        "loose": 2.5,
+        "oversized": 7
+      },
+      "sleeves": {
+        "label": "Cuffs",
+        "snug": -4,
+        "regular": 0,
+        "loose": 8,
+        "oversized": 14,
+        "note": "rib cuff vs the wrist (the narrowest arm girth near the end of the arm)"
+      },
+      "length": {
+        "label": "Length",
+        "snug": -10,
+        "regular": -5,
+        "loose": 6,
+        "oversized": 12
+      }
+    },
+    "recommend": {
+      "rule": "jacket: smallest size whose chest ease >= 10 cm (worn over a tee), shoulder ease >= -1 cm, length ease >= -8 cm; the rib waistband may be up to 24 cm smaller than the hips and the rib cuffs up to 2 cm smaller than the wrist (rib stretch)",
+      "minEase": {
+        "chest": 10,
+        "waist": 4,
+        "hem": -24,
+        "sleeves": -2,
+        "shoulders": -1,
+        "length": -8
+      }
+    }
+  },
+  "pattern": {
+    "note": "WP19 drafting parameters (cm unless noted). A value is either one number for all sizes or a per-size map. armholeDepth: HPS to underarm, vertical on the flat pattern (the pattern's chest line is chestBelowArmhole lower; WP17's levels.chestBelowHps is the body measuring line of the 3D shell, not the pattern armhole). shoulderSlopeDeg: shoulder seam below horizontal, same on front and back (equal seam lengths). capEase: sleeve-cap seam length minus armhole seam length (front + back), shared in proportion to the two armhole halves. Curve shape factors are fractions (see docs/NOTES.md WP19). Allowances are added outside the sewn line and never change the sewn shape.",
+    "armholeDepth": {
+      "S": 24.0,
+      "M": 25.0,
+      "L": 26.0,
+      "XL": 27.0,
+      "XXL": 28.0
+    },
+    "chestBelowArmhole": 2.5,
+    "shoulderSlopeDeg": 16,
+    "capEase": {
+      "S": 1.0,
+      "M": 1.1,
+      "L": 1.2,
+      "XL": 1.3,
+      "XXL": 1.4
+    },
+    "neckline": {
+      "front": {
+        "atShoulder": 0.42,
+        "atCentre": 0.62
+      },
+      "back": {
+        "atShoulder": 0.3,
+        "atCentre": 0.6
+      }
+    },
+    "armhole": {
+      "front": {
+        "atShoulder": 0.42,
+        "atUnderarm": 0.26
+      },
+      "back": {
+        "atShoulder": 0.45,
+        "atUnderarm": 0.18
+      }
+    },
+    "cap": {
+      "front": {
+        "atUnderarm": 0.42,
+        "atTop": 0.5
+      },
+      "back": {
+        "atUnderarm": 0.34,
+        "atTop": 0.55
+      }
+    },
+    "armholeNotch": {
+      "front": 0.42,
+      "back": 0.45
+    },
+    "allowance": {
+      "seam": 1.0,
+      "neckline": 0.6,
+      "hem": 2.0,
+      "sleeveHem": 2.0,
+      "hood": 1.0
+    },
+    "mesh": {
+      "target": 1.0,
+      "coarse": 2.0
+    },
+    "hood": {
+      "note": "Two hood side panels sewn at the crown (centre-back) seam; the neck edge is split at the shoulder notch into neckFront (to the front neckline half, ending at the zip) and neckBack (to the back neckline half). backRise: how far the neck edge rises at the centre back; crown shape factors are fractions of the panel size.",
+      "backRise": 3.0,
+      "crownBulge": 0.18,
+      "topSlope": 2.0
+    }
+  },
+  "shape": {
+    "note": "Geometry constants (cm unless noted).",
+    "clearance": 0.35,
+    "ribWidth": 1.8,
+    "stitchFromEdge": 2.0,
+    "hemTurnUp": 1.5,
+    "thickness": 0.25
+  },
+  "trim": {
+    "zip": true,
+    "wappen": {
+      "piece": "sleeveL",
+      "size": [
+        6.5,
+        8.0
+      ],
+      "belowCapTop": 9.5,
+      "color": "#1b1d22",
+      "border": "#e7e4dc"
+    }
+  }
+}

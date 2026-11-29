@@ -58,6 +58,7 @@ export function buildCloth(G, X, opt = {}) {
   // bending across seams: opposite vertices of the two boundary triangles of each seam segment, flat rest
   const oppOf = (i, j) => emap.get(edgeKey(i, j))?.opp[0];
   for (const s of m.seams) {
+    if (s.hinge) continue; // a hinge seam (hood to neckline) folds freely
     for (let k = 0; k + 1 < s.pairs.length; k++) {
       const [a0, b0] = s.pairs[k], [a1, b1] = s.pairs[k + 1];
       const c = oppOf(a0, a1), d = oppOf(b0, b1);
