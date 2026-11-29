@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const BACKGROUND = 0xf3f3f1;
+const BACKGROUND = 0xf1f2f6;
 const FOV = 30;
 
 export function createScene(viewport) {
@@ -44,12 +44,12 @@ export function createScene(viewport) {
   // Floor: shadow catcher + light grey grid.
   const floor = new THREE.Mesh(
     new THREE.CircleGeometry(6, 64),
-    new THREE.MeshStandardMaterial({ color: 0xe9e9e6, roughness: 1, metalness: 0 }),
+    new THREE.MeshStandardMaterial({ color: 0xe8e9ef, roughness: 1, metalness: 0 }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
-  const grid = new THREE.GridHelper(8, 32, 0xc8c8c4, 0xd8d8d4);
+  const grid = new THREE.GridHelper(8, 32, 0xc9ccd8, 0xdadce5);
   grid.position.y = 0.001;
   scene.add(grid);
 

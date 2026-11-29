@@ -1094,3 +1094,29 @@ trips in ordinary use; all tests passing. Leave changes uncommitted.
   never trade real behaviour (free folding, swing, wrinkles) for a cleaner look. Fix defects by
   making the physics more correct (collision, resolution, material parameters), not by damping,
   shape-holding or smoothing that hides them.**
+
+## 17. Round 11 — app UI redesign: guided body flow, demo cart, fit tab (user request 2026-11-29)
+
+User answers: audience **both** (shopper view by default, developer mode toggle); layout **step flow
++ tabbed sidebar**; style **modern app**; extras: **try on clothes from a cart**, mobile layout, fit
+visual summary, grouped measurements. Cart = **demo cart of t-shirt variants only**. Body flow:
+height / weight pop-up first, then the avatar appears, the measurement groups glow and ask the user
+to adjust them to their real body, Done unlocks the cart. **Only ever show the settled result,
+never the simulation in progress.**
+
+### WP23 — UI redesign (viewer, no physics changes)
+- 2026-11-29: done. `src/ui.js` rewritten (brand bar, step tabs 1 Body · 2 Cart · 3 Fit + Advanced
+  in developer mode, first-run body pop-up, coach card + glowing collapsible measurement groups
+  with "n of 4 areas checked", how-to-measure tips, floating playbar, fitting veil);
+  `src/garmentUi.js` rewritten (Fit tab: worn item, size picker with recommendation and cart
+  size, t-shirt fit diagram + plain-language rows, heat-map switch, sewing pattern; Advanced:
+  Shell / Stitched, cloth motion, "show sewing & draping", ease + strain table); new
+  `src/cartUi.js`, `src/cart.js`, `public/garments/cart.json` (5 t-shirt products built from
+  `tshirt.json` with a size-chart delta, colour, fit type, optional `recommendMinEase`);
+  `src/style.css` rewritten (tokens, phone bottom sheet ≤ 760 px). Engine hooks: `Garment.setData()`
+  / `setColor()` (swap the worn product), `Stitched.showSewing` (default off: drapes run hidden,
+  the worker posts `progress` messages, the cloth is drawn only when settled; `pending` drives the
+  veil), cart item id in the drape key, `patternView.destroy()`. The shirt is taken off while the
+  Body tab is open, so body edits never re-drape. Developer mode: `?dev` or the `</>` button
+  (remembered in localStorage). Tests ALL PASS (7 suites), vite build OK, console clean.
+  Not changed: the cloth physics (live-motion artefacts listed in Round 10 remain).

@@ -28,6 +28,7 @@ export class Stitched {
     this.motion = 'live';   // 'live' | 'off'
     this.fallback = '';     // why the live simulation was given up ('' = fine)
     this.hd = false;
+    this.showSewing = false; // false: the drape runs hidden and only the settled result is shown
     this.worker = null;
     this.jobId = 0;
     this.job = null;        // { id, k, tris, size, h, t0, live, keep }
@@ -65,8 +66,26 @@ export class Stitched {
 
   setHighDetail(on) { this.hd = Boolean(on); this.onChange(); }
 
+  /** Developer option: watch the sewing and draping frames instead of only the settled result. */
+  setShowSewing(on) { this.showSewing = Boolean(on); this.onChange(); }
+
+  /**
+   * The cloth is only drawn when it is a settled result (or, while a clip plays, the old settled
+   * cloth following the body until the new one is ready). Sewing / draping frames stay hidden
+   * unless showSewing is on.
+   */
   _vis() {
-    this.cloth.visible = this.mode === 'stitched' && this.garment.on && Boolean(this.job || this.settled);
+    let show = false;
+    if (this.job) show = this.job.keep || this.job.live;
+    else if (this.settled) show = !this.timer || this.showSewing || this.posed();
+    this.cloth.visible = this.mode === 'stitched' && this.garment.on && show;
+  }
+
+  /** True while a new drape is being prepared and the shirt is hidden (the UI shows a veil). */
+  get pending() {
+    if (this.mode !== 'stitched' || !this.garment.on) return false;
+    if (this.job) return !this.job.keep && !this.job.live;
+    return Boolean(this.timer) && !this.showSewing && !this.posed();
   }
 
   /** Start / stop the live simulation to match mode, motion and the shown drape. */
@@ -112,14 +131,16 @@ export class Stitched {
     this._vis();
     if (this.mode !== 'stitched' || !g.on || !p?.fit || !g.lastBody) { if (this.live.active) this._follow(); return; }
     if (p.fit !== this.lastFit) { this.lastFit = p.fit; this.bodyKey++; }
-    const key = `${this.bodyKey}|${g.size}|${this.hd ? 1 : 2}`;
+    const key = `${this.bodyKey}|${g.data.id}|${g.size}|${this.hd ? 1 : 2}`;
     if (key === this.key) return;
     this.key = key;
     clearTimeout(this.timer);
     const first = !this.settled && !this.job;
     this.live.stop(); // pause the simulation: the cloth follows the body until the new drape is done
     if (this.settled && !this.job) this.cloth.setPositions(this.settled.x, this.settled.k);
+    if (!this.posed() && !this.showSewing) this.garment.setCoverOverride(null); // the old cloth is hidden: no holes in the skin
     this.timer = setTimeout(() => this._start(), first ? 0 : DEBOUNCE_MS);
+    this._vis();
     this.status = { phase: 'waiting', progress: 0, text: 'Re-draping…' };
     this.onChange();
   }
@@ -143,7 +164,7 @@ export class Stitched {
     const id = ++this.jobId, h = this.hd ? 1 : 2;
     // while the body is posed, the sewing (done at rest) is not shown: the old cloth stays on the body
     const keep = Boolean(this.settled) && this.posed() && this.cloth.body === p.mesh;
-    this.job = { id, k: inp.B.k, tris: inp.tris, size: g.size, h, t0: performance.now(), live: !keep, keep };
+    this.job = { id, k: inp.B.k, tris: inp.tris, size: g.size, h, t0: performance.now(), live: !keep && this.showSewing, keep };
     if (!keep) this.garment.setCoverOverride(null);
     this.worker.postMessage({ type: 'drape', job: id, garment: g.data, size: g.size, h, live: this.job.live,
       body: { key: `${this.bodyKey}`, pos: inp.pos, nrm: inp.nrm, tris: inp.tris, triClass: inp.triClass, B: inp.B } });
@@ -171,6 +192,9 @@ export class Stitched {
       this.settled = null;
       this.cloth.setFit(new Float32Array(m.mesh.n), new Float32Array(m.mesh.n));
       this._vis();
+    } else if (m.type === 'progress') {
+      this.status = { phase: m.phase, progress: m.progress, text: `${m.phase === 'sewing' ? 'Sewing' : 'Draping'}… ${Math.round(m.progress * 100)} %` };
+      this.onChange();
     } else if (m.type === 'frame') {
       if (!job.live) return;
       this.cloth.setPositions(m.x, job.k);

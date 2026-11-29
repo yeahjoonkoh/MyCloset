@@ -224,6 +224,31 @@ export class Garment {
     this.uniforms.gMapOn.value = this.mapOn ? 1 : 0;
   }
 
+  /**
+   * Swap the garment (another product of the same pattern type, e.g. a cart item: other colour,
+   * fit and size chart). The body caches stay; the fit, the recommendation and the shirt are
+   * recomputed. The selected size is kept when the new chart has it.
+   */
+  setData(data, size) {
+    this.data = data;
+    const ids = data.sizes.map((x) => x.id);
+    this.size = ids.includes(size) ? size : ids.includes(this.size) ? this.size : (data.defaultSize ?? ids[0]);
+    this.uniforms.gRib.value = data.shape.ribWidth;
+    this.uniforms.gStitch.value = data.shape.stitchFromEdge;
+    this.setColor(data.color);
+    this.markBodyDirty();
+  }
+
+  /** Fabric colour of every shirt material (shell + the stitched cloth via onColor listeners). */
+  setColor(hex) {
+    const col = new THREE.Color(hex);
+    this.material.color.copy(col);
+    this.material.sheenColor.copy(col.clone().lerp(new THREE.Color('#ffffff'), 0.35));
+    for (const f of this.colorListeners ?? []) f(col);
+  }
+
+  onColor(f) { (this.colorListeners ??= []).push(f); }
+
   /** The body changed (solve): body hulls, all-size fit and the shirt are recomputed. */
   markBodyDirty() { this.bodyDirty = true; this.dirty = true; }
 

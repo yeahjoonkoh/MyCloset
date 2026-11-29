@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "note": "Demo shopping cart. Every item is a t-shirt product built from base (a garment JSON in this folder): name, colour, fit type and price replace the base's, and delta adds centimetres to every size of the base size chart (sizes[].<key>) or to a per-size pattern parameter (pattern.<key>, number or per-size map). The size is the one the shopper put in the cart. recommendMinEase (optional) overrides the base's fit.recommend.minEase per region, so the recommended size keeps the intended look (an oversized tee is recommended with oversized ease).",
+  "currency": "USD",
+  "items": [
+    {
+      "id": "everyday-navy",
+      "base": "tshirt.json",
+      "name": "Everyday Crew Tee",
+      "colorName": "Navy",
+      "color": "#4d6a8c",
+      "fitType": "regular",
+      "size": "M",
+      "price": 24,
+      "delta": {}
+    },
+    {
+      "id": "slim-charcoal",
+      "base": "tshirt.json",
+      "name": "Slim Crew Tee",
+      "colorName": "Charcoal",
+      "color": "#3a3d44",
+      "fitType": "slim",
+      "size": "M",
+      "price": 28,
+      "delta": {
+        "chest": -6,
+        "waist": -8,
+        "hem": -6,
+        "bicep": -2.5,
+        "sleeveOpening": -2,
+        "shoulder": -1,
+        "length": 1
+      }
+    },
+    {
+      "id": "boxy-oat",
+      "base": "tshirt.json",
+      "name": "Boxy Oversized Tee",
+      "colorName": "Oat",
+      "color": "#cdbb9c",
+      "fitType": "oversized",
+      "size": "M",
+      "price": 34,
+      "delta": {
+        "chest": 12,
+        "waist": 14,
+        "hem": 14,
+        "bicep": 5,
+        "sleeveOpening": 5,
+        "shoulder": 5,
+        "length": 3,
+        "sleeve": 3,
+        "pattern.armholeDepth": 2
+      },
+      "recommendMinEase": {
+        "chest": 16,
+        "shoulders": 3
+      }
+    },
+    {
+      "id": "everyday-brick",
+      "base": "tshirt.json",
+      "name": "Everyday Crew Tee",
+      "colorName": "Brick",
+      "color": "#a64b3c",
+      "fitType": "regular",
+      "size": "S",
+      "price": 24,
+      "delta": {}
+    },
+    {
+      "id": "slim-sage",
+      "base": "tshirt.json",
+      "name": "Slim Crew Tee",
+      "colorName": "Sage",
+      "color": "#7f9a80",
+      "fitType": "slim",
+      "size": "L",
+      "price": 28,
+      "delta": {
+        "chest": -6,
+        "waist": -8,
+        "hem": -6,
+        "bicep": -2.5,
+        "sleeveOpening": -2,
+        "shoulder": -1,
+        "length": 1
+      }
+    }
+  ]
+}

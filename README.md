@@ -5,6 +5,13 @@ and sex, can be edited with one slider per body measurement (in centimetres), pl
 and wears a t-shirt that is drafted as a 2D sewing pattern from a size chart, sewn and draped on the
 body by cloth simulation, with a fit map.
 
+The app is a three-step flow: **1 Body** (a pop-up asks for body type, height and weight; the
+avatar is estimated from them and the measurement groups glow until you adjust them to your real
+body), **2 Cart** (a demo cart of t-shirts to try on) and **3 Fit** (size picker with the
+recommended size, a fit summary per region and a fit heat-map). Only the settled drape is shown; a
+"fitting" veil covers the view while the cloth is simulated. Developer mode (`?dev` or the `</>`
+button) adds an Advanced tab with the simulation controls and numbers.
+
 `PLAN.md` is the project's specification and dated status log. `docs/NOTES.md`, `docs/ESTIMATOR.md`
 and `blender/README.md` hold the technical notes.
 
@@ -38,6 +45,7 @@ Every push to `main` builds the viewer and publishes it to GitHub Pages
 | `src/` | viewer: body solver, skeleton, animation, soft motion, garment fit, pattern drafting, `src/cloth/` simulation |
 | `public/mannequin/` | built bodies (`female.glb`, `male.glb`), `bodies.json`, `estimator.json`, animation clips |
 | `public/garments/tshirt.json` | size chart and pattern parameters |
+| `public/garments/cart.json` | demo cart: t-shirt products built from `tshirt.json` (colour, fit, size-chart delta, price) |
 | `blender/` | headless Blender 5.3 + MPFB2 build of the bodies (`build_bodies.py`) and clips (`build_animations.py`) |
 | `tools/fit_estimator.py` | fits the height/weight estimator on ANSUR II (`data/ansur/`) |
 | `test/` | node tests |

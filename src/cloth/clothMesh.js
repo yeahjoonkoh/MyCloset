@@ -53,6 +53,10 @@ export class ClothMesh {
     this.garment = garment;
     this.jiggle = jiggle;
     this.material = this._material();
+    garment.onColor?.((col) => {
+      this.material.color.copy(col);
+      this.material.sheenColor.copy(col.clone().lerp(new THREE.Color('#ffffff'), 0.35));
+    });
     this.depth = new THREE.MeshDepthMaterial();
     this.depth.onBeforeCompile = (sh) => jiggle.patch(sh);
     this.depth.customProgramCacheKey = () => 'cloth-depth-v1';

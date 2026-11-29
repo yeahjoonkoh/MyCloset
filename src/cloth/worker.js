@@ -8,6 +8,7 @@
 //                   { type: 'live-stop' }
 //   worker -> main  { type: 'start', job, mesh: { n, triangles, rep, fields, vertexPiece } }
 //                   { type: 'frame', job, phase, progress, x }        (live sewing only, ~25 per second)
+//                   { type: 'progress', job, phase, progress }       (not live: progress only, ~8 per second)
 //                   { type: 'done', job, x, bind, strain, clear, cover, stats }
 //                   { type: 'live-ready', job, info } / { type: 'live-error', job, message }
 //                   { type: 'live', job, T, u (rest-space cloth, null if no new frame), B (returned), stats, fit? }
@@ -51,6 +52,9 @@ const tick = () => {
       const x = job.positions();
       cur.sent = performance.now();
       self.postMessage({ type: 'frame', job: id, phase: job.phase, progress: job.progress, x }, [x.buffer]);
+    } else if (!cur.live && performance.now() - (cur.sent ?? 0) > 120) {
+      cur.sent = performance.now(); // progress only: the page shows the settled result, never the sewing
+      self.postMessage({ type: 'progress', job: id, phase: job.phase, progress: job.progress });
     }
   } catch (err) {
     self.postMessage({ type: 'error', job: id, message: err.message ?? String(err) });

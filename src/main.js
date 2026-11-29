@@ -7,6 +7,8 @@ import { clearanceAngles, CLEARANCE, ArmFit, ARM_FIT } from './clearance.js';
 import { Jiggle } from './jiggle.js';
 import { Garment } from './garment.js';
 import { createClothing } from './garmentUi.js';
+import { createCart } from './cartUi.js';
+import { loadCart } from './cart.js';
 import { Stitched } from './cloth/stitched.js';
 import { liveQa } from './cloth/liveQa.js';
 import { createPatternView, patternQa } from './patternView.js';
@@ -70,13 +72,113 @@ let garment = null;    // WP17 true-to-size T-shirt (garment.js); null if its da
 let clothing = null;   // its panel block (garmentUi.js)
 let patternView = null; // WP19 flat sewing pattern overlay (patternView.js)
 let stitched = null;   // WP20 sewn + draped shirt (cloth/stitched.js)
+let cart = null;       // demo cart { currency, items } (cart.js) and its tab (cartUi.js)
+let cartUi = null;
+
+// The shopper flow: 'intro' (body pop-up) -> 'adjust' (fine-tune the body, later steps locked) ->
+// 'shop' (cart and fit). The shirt is only worn outside the Body tab, so body edits never re-drape.
+const flow = { stage: 'intro', worn: null, wearOn: true, cartSizes: {}, dev: readDev() };
+
+function readDev() {
+  if (new URLSearchParams(window.location.search).has('dev')) return true;
+  try { return localStorage.getItem('mycloset.dev') === '1'; } catch { return false; }
+}
+
+/** Overall drape progress 0..1 from the worker's phase progress. */
+function drapeProgress(st) {
+  if (st.phase === 'sewing') return 0.35 * st.progress;
+  if (st.phase === 'settled') return 1;
+  if (st.phase === 'waiting' || st.phase === 'idle') return 0;
+  return 0.35 + 0.65 * st.progress;
+}
 
 /** WP20: refresh the stitched-mode part of the Clothing block. */
 function syncStitched() {
   if (!stitched || !clothing) return;
   clothing.setStitched({ mode: stitched.mode, hd: stitched.hd, status: stitched.status, busy: stitched.busy,
     clipPlaying: Boolean(animator?.playing && animator.selected), strain: stitched.regionStrain(),
-    motion: stitched.motion, fallback: stitched.fallback, recovering: stitched.recovering, liveText: stitched.liveText });
+    motion: stitched.motion, fallback: stitched.fallback, recovering: stitched.recovering, liveText: stitched.liveText,
+    showSewing: stitched.showSewing });
+  syncVeil();
+}
+
+/** The fitting veil covers the 3D view while a drape is prepared; only the settled result shows. */
+function syncVeil() {
+  const show = Boolean(stitched?.pending) && flow.stage === 'shop';
+  const it = flow.worn;
+  panel.setVeil({ show, title: it ? `Fitting your ${it.name}` : 'Fitting your shirt',
+    sub: `Size ${garment?.size ?? ''} · sewing the pattern and draping it on your body`,
+    progress: stitched?.job ? drapeProgress(stitched.status) : null });
+}
+
+/** Shirt on only when an item is worn, the user has it on, and the Body tab is not open. */
+function applyWear() {
+  if (!garment) return;
+  const on = Boolean(flow.worn) && flow.wearOn && panel.tab !== 'body' && flow.stage === 'shop';
+  if (on !== garment.on) { garment.setOn(on); armDirty = true; }
+  clothing?.update(garment.report());
+  syncVeil();
+}
+
+function syncCart() { cartUi?.set({ sizes: flow.cartSizes, worn: flow.worn?.id ?? null }); }
+
+function goTab(id) {
+  panel.setTab(id);
+  applyWear();
+}
+
+/** Wear a cart item (another product: colour, fit and size chart) in its cart size. */
+function tryOn(item) {
+  if (flow.worn?.id === item.id) { goTab('fit'); return; }
+  flow.worn = item;
+  flow.wearOn = true;
+  garment.setData(item.garment, flow.cartSizes[item.id]);
+  clothing.setData(item.garment);
+  clothing.setItem(item, flow.cartSizes[item.id]);
+  patternView?.destroy();
+  patternView = null;
+  if (item.garment.pattern) {
+    try {
+      patternView = createPatternView(viewport, item.garment, { size: garment.size, onToggle: (open) => clothing.setPatternOpen(open) });
+    } catch (err) {
+      panel.setError(`Sewing pattern unavailable: ${err.message}`);
+      console.error(err);
+    }
+  }
+  armDirty = true;
+  panel.setFitReady(true);
+  syncCart();
+  goTab('fit');
+}
+
+function setStage(stage) {
+  flow.stage = stage;
+  panel.setStage(stage);
+  panel.setFitReady(Boolean(flow.worn));
+  mannequin.root.visible = stage !== 'intro';
+  applyWear();
+}
+
+/** Body pop-up ranges per sex. */
+function onboardRanges() {
+  return Object.fromEntries(['female', 'male'].map((sex) => {
+    const h = bodies.bodies[sex].sliders.find((s) => s.id === 'height');
+    const [wMin, wMax] = est.inputRange[sex].weightKg;
+    return [sex, { height: { min: Math.ceil(h.min), max: Math.floor(h.max) }, weight: { min: Math.ceil(wMin), max: Math.floor(wMax) }, defaults: est.defaults[sex] }];
+  }));
+}
+
+function openOnboarding() {
+  setStage('intro');
+  panel.setTab('body');
+  panel.openOnboarding(onboardRanges(), { sex: state.sex, heightCm: Math.round(state.heightCm), weightKg: Math.round(state.weightKg) });
+}
+
+function setDev(on) {
+  flow.dev = on;
+  try { localStorage.setItem('mycloset.dev', on ? '1' : '0'); } catch { /* private mode */ }
+  panel.setDev(on);
+  if (!on && panel.tab === 'advanced') goTab(flow.stage === 'shop' && flow.worn ? 'fit' : 'body');
 }
 
 /** Recompute the shirt if the body or the size changed (at most once per frame); refresh its readout. */
@@ -90,7 +192,7 @@ function refreshGarment() {
   }
 }
 
-const panel = createPanel(panelEl, {
+const panel = createPanel({ panel: panelEl, viewport }, {
   onSex: (sex) => { if (sex !== state.sex || !body) setSex(sex); },
   onInput: (id, v) => {
     if (id === 'height') state.heightCm = v; else state.weightKg = v;
@@ -108,7 +210,29 @@ const panel = createPanel(panelEl, {
   onClip: (id) => { if (!animator?.playing) { jiggle.skip(); stitched?.live.teleport(); } animator?.select(id); syncAnim(); },
   onPlay: () => { animator?.setPlaying(!animator.playing); syncAnim(); },
   onSoft: (on) => { jiggle.setEnabled(on); panel.setSoft(jiggle.enabled); },
+  onTab: (id) => goTab(id),
+  onDev: () => setDev(!flow.dev),
+  onRestart: () => openOnboarding(),
+  onDone: () => {
+    if (flow.stage !== 'shop') setStage('shop');
+    goTab(flow.worn ? 'fit' : 'cart');
+  },
+  onOnboard: async ({ sex, heightCm, weightKg }) => {
+    if (sex !== state.sex || !body) await setSex(sex);
+    state.heightCm = heightCm;
+    state.weightKg = weightKg;
+    state.manual.clear();
+    update();
+    frame(state.heightCm / 100);
+    panel.closeOnboarding();
+    setStage('adjust');
+    goTab('body');
+    panel.setHint(true);
+    setTimeout(() => panel.setHint(false), 5000);
+  },
 });
+panel.setDev(flow.dev);
+panel.setTab('body');
 
 function syncAnim() {
   if (animator) panel.setAnimation({ clip: clipType(animator.selected), playing: animator.playing });
@@ -179,6 +303,7 @@ function update({ reestimate = true } = {}) {
     panel.setManual(s.id, state.manual.has(s.id));
   }
   for (const [id, cm] of Object.entries(solution.derived)) panel.setDerived(id, cm);
+  panel.refreshGroups();
   panel.setValue('height', state.heightCm);
   panel.setValue('weight', state.weightKg);
   panel.setBmi(bmiOf(state.heightCm, state.weightKg));
@@ -297,31 +422,32 @@ async function main() {
     animError = err;
   }
   try {
-    garment = new Garment(await loadJson('garments/tshirt.json', window.location.href), jiggle);
+    cart = await loadCart(loadJson, window.location.href);
+    if (!cart.items.length) throw new Error('cart.json: no items');
+    for (const it of cart.items) flow.cartSizes[it.id] = it.size;
+    garment = new Garment(cart.items[0].garment, jiggle);
+    garment.setOn(false); // nothing is worn until an item is tried on (step 2)
     const sync = () => { clothing.update(garment.report()); };
-    clothing = createClothing(panel.clothingSlot, garment.data, {
-      onOn: (on) => { garment.setOn(on); armDirty = true; sync(); },
+    clothing = createClothing({ fit: panel.fitSlot, advanced: panel.advancedSlot }, garment.data, {
+      onOn: (on) => { flow.wearOn = on; applyWear(); },
       onSize: (id) => { garment.setSize(id); patternView?.setSize(id); sync(); },
       onMap: (on) => { garment.setMap(on); sync(); },
-      onPattern: garment.data.pattern ? () => patternView?.toggle() : undefined,
-      onMode: garment.data.pattern ? (mode) => stitched.setMode(mode) : undefined,
-      onSkip: () => stitched.skip(),
-      onMotion: garment.data.pattern ? (m) => stitched.setMotion(m) : undefined,
+      onPattern: () => patternView?.toggle(),
+      onMode: (mode) => stitched?.setMode(mode),
+      onSkip: () => stitched?.skip(),
+      onMotion: (m) => stitched?.setMotion(m),
+      onShowSewing: (on) => stitched?.setShowSewing(on),
+      onKeep: (size) => { flow.cartSizes[flow.worn.id] = size; clothing.setCartSize(size); syncCart(); sync(); },
+      onBack: () => goTab('cart'),
     });
+    cartUi = createCart(panel.cartSlot, cart, { onTry: (it) => tryOn(it) });
+    panel.setCartCount(cart.items.length);
+    syncCart();
     if (garment.data.pattern) {
       stitched = new Stitched(garment, jiggle, syncStitched, () => Boolean(animator && animator.clipWeight > 0));
-      stitched.setMode('stitched'); // WP20: the sewn + draped shirt is the default garment (Shell stays one click away)
+      stitched.setMode('stitched'); // WP20: the sewn + draped shirt is the default garment (Shell stays in Advanced)
     }
     syncStitched();
-    if (garment.data.pattern) {
-      try {
-        patternView = createPatternView(viewport, garment.data, { size: garment.size, onToggle: (open) => clothing.setPatternOpen(open) });
-      } catch (err) {
-        patternView = null;
-        panel.setError(`Sewing pattern unavailable: ${err.message}`);
-        console.error(err);
-      }
-    }
   } catch (err) {
     garment = null;
     panel.setError(`Clothing unavailable: ${err.message}`);
@@ -331,6 +457,8 @@ async function main() {
   panel.setSoft(jiggle.enabled);
   await setSex('female');
   syncAnim();
+  openOnboarding();
+  document.body.classList.add('ready');
   if (animError) {
     panel.setError(`Animations unavailable: ${animError.message}`);
     console.error(animError);
@@ -372,12 +500,13 @@ async function main() {
 
   window.mycloset = {
     mannequin, bodies, estimator: est, state, scene, camera, controls, renderer,
-    setInputs, report, setSex, solveBody, prepareBody, estimate,
+    setInputs, report, setSex, solveBody, prepareBody, estimate, flow, cart,
+    tryOn: (id) => tryOn(cart.items.find((it) => it.id === id)), goTab, setStage,
     get solution() { return solution; },
     get model() { return model; },
     garment: garmentQa(),
     stitched: stitched ? stitchedQa(liveQa({ stitched, animator, mannequin, jiggle, render: () => renderer.render(scene, camera), tick, drive: (on) => { qaDriving = on; } })) : { available: false },
-    pattern: patternView ? patternQa(patternView, (id) => { garment.setSize(id); clothing.update(garment.report()); }) : { available: false },
+    get pattern() { return patternView ? patternQa(patternView, (id) => { garment.setSize(id); clothing.update(garment.report()); }) : { available: false }; },
     anim: createQa({ animator, mannequin, jiggle, armFit, clearance: CLEARANCE, armFitConfig: ARM_FIT, onSeek: () => stitched?.live.teleport(),
       render: () => renderer.render(scene, camera),
       sync: () => { syncAnim(); panel.setSoft(jiggle.enabled); },

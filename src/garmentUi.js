@@ -1,173 +1,263 @@
-// "Clothing" block of the panel (PLAN.md section 15, WP17): T-shirt on/off, size buttons with the
-// recommended size marked (the user's pick is never changed by the recommendation), fit-map toggle
-// + legend, and a compact per-region readout (ease = garment - body, verdict).
+// Fit tab (step 3) and the garment part of the Advanced tab. Fit tab: the worn cart item, size picker
+// with the recommended size (the user's pick is never changed by the recommendation), a visual fit
+// summary (a t-shirt diagram coloured per region + one line per region in plain words), the fit
+// heat-map switch and the sewing pattern. Advanced (developer mode): Shell / Stitched, cloth motion,
+// "show the sewing", drape status and the per-region ease / fabric strain numbers.
 
 import { FIT_RAMP } from './garment.js';
 import { VERDICTS, LENGTH_VERDICTS, formatSigned } from './garmentFit.js';
-
-const el = (tag, props = {}, children = []) => {
-  const node = Object.assign(document.createElement(tag), props);
-  for (const c of children) node.append(c);
-  return node;
-};
+import { el, segmented, toggle, ICONS } from './ui.js';
 
 const ROWS = [
-  ['chest', 'Chest'], ['waist', 'Waist'], ['hem', 'Hem / hips'], ['shoulders', 'Shoulders'], ['sleeves', 'Sleeves'], ['length', 'Length'],
+  ['shoulders', 'Shoulders'], ['chest', 'Chest'], ['waist', 'Waist'], ['hem', 'Hem / hips'], ['sleeves', 'Sleeves'], ['length', 'Length'],
 ];
-const STRAIN_TICKS = ['10 % stretch', '6 %', 'relaxed', '3 cm off', '6 cm off'];
 const TIPS = {
-  chest: 'Garment chest − body bust/chest girth',
-  waist: 'Garment waist − body waist girth',
-  hem: 'Garment hem opening − body girth where the hem falls',
-  shoulders: 'Seam-to-seam width − body shoulder width (over the shoulder top); + means the seam drops onto the arm',
-  sleeves: 'Sleeve opening − arm girth at the sleeve end',
-  length: 'Body length − the length that would end the hem 6 cm above the crotch (along the body, front/back average)',
+  chest: 'Garment chest − your bust / chest girth',
+  waist: 'Garment waist − your waist girth',
+  hem: 'Garment hem opening − your girth where the hem falls',
+  shoulders: 'Seam-to-seam width − your shoulder width; + means the seam drops onto the arm',
+  sleeves: 'Sleeve opening − your arm girth at the sleeve end',
+  length: 'Body length − the length that would end the hem 6 cm above the crotch',
 };
+const STRAIN_TICKS = ['10 % stretch', '6 %', 'relaxed', '3 cm off', '6 cm off'];
+const icon = (markup, cls = 'ic') => { const s = el('span', { className: cls, ariaHidden: 'true' }); s.innerHTML = markup; return s; };
+
+/** Small t-shirt picture in a colour (cart cards, Fit header). */
+export function teeThumb(color) {
+  const s = el('span', { className: 'thumb', ariaHidden: 'true' });
+  s.style.setProperty('--tee', color);
+  s.innerHTML = '<svg viewBox="0 0 64 64"><path d="M23 9c2 4 5.5 6 9 6s7-2 9-6l11 5 8 13-8 5-4-5v28H16V27l-4 5-8-5 8-13 11-5Z" fill="var(--tee)" stroke="rgba(0,0,0,.18)" stroke-width="1.2" stroke-linejoin="round"/><path d="M23 9c2 4 5.5 6 9 6s7-2 9-6" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="1.6"/></svg>';
+  return s;
+}
+
+const fitLabel = (t) => ({ slim: 'Slim fit', regular: 'Regular fit', oversized: 'Oversized fit' }[t] ?? `${t} fit`);
+export { fitLabel };
+
+/** Plain-language line for a region's ease. */
+function plain(id, f) {
+  const a = Math.abs(f.ease).toFixed(1);
+  if (id === 'length') return f.ease >= 0 ? `${a} cm longer than ideal` : `${a} cm shorter than ideal`;
+  if (id === 'shoulders') return f.ease >= 0 ? `seam ${a} cm past your shoulder` : `seam ${a} cm inside your shoulder`;
+  return f.ease >= 0 ? `${a} cm of room` : `stretches ${a} cm`;
+}
+
+/** Shopper version of the recommendation reason ("S would be tight at the hem"). */
+function shortReason(r) {
+  const first = r.reason.split(';')[0].replace(/\s*\([^)]*\)/g, '');
+  return /would be|even/.test(first) ? `${first[0].toUpperCase()}${first.slice(1)}.` : 'The smallest size with comfortable room at the chest.';
+}
+
+/** The t-shirt diagram (front), one shape per region. */
+function diagram() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', '0 0 224 206');
+  s.setAttribute('class', 'fitdia');
+  s.setAttribute('role', 'img');
+  s.setAttribute('aria-label', 'Fit by region');
+  s.innerHTML = `
+    <defs><clipPath id="fd-body"><path d="M62 34 88 26c6 9 13 13 22 13s16-4 22-13l26 8-4 40 2 122H64l2-122-4-40Z"/></clipPath></defs>
+    <g clip-path="url(#fd-body)">
+      <rect data-region="shoulders" x="40" y="10" width="140" height="40"/>
+      <rect data-region="chest" x="40" y="50" width="140" height="50"/>
+      <rect data-region="waist" x="40" y="100" width="140" height="50"/>
+      <rect data-region="hem" x="40" y="150" width="140" height="56"/>
+    </g>
+    <path data-region="sleeves" d="M62 34 24 78l22 18 20-22-4-40Z"/>
+    <path data-region="sleeves" d="M158 34l38 44-22 18-20-22 4-40Z"/>
+    <path class="fd-outline" d="M88 26c6 9 13 13 22 13s16-4 22-13l26 8 38 44-22 18-20-22 2 122H64l2-122-20 22-22-18 38-44 26-8Z"/>
+    <g data-region="length" class="fd-len"><path d="M212 26v170M206 26h12M206 196h12"/></g>`;
+  return s;
+}
 
 /**
- * @param {HTMLElement} slot  panel.clothingSlot
- * @param {object} garment    public/garments/<id>.json
- * @param {{ onOn(on), onSize(id), onMap(on), onPattern?(), onMode?(mode), onSkip?(), onMotion?(m) }} h
+ * @param {{ fit: HTMLElement, advanced: HTMLElement }} slots
+ * @param {object} garment  garment JSON (the worn item's)
+ * @param {object} h  { onOn(on), onSize(id), onMap(on), onPattern?(), onMode?(m), onSkip?(), onMotion?(m),
+ *   onShowSewing?(on), onKeep(size), onBack() }
  */
-export function createClothing(slot, garment, h) {
-  const on = el('input', { type: 'checkbox', checked: true });
-  on.addEventListener('change', () => h.onOn(on.checked));
-  const map = el('input', { type: 'checkbox' });
-  map.addEventListener('change', () => h.onMap(map.checked));
-  const sizeBtns = garment.sizes.map((s) => {
-    const b = el('button', { type: 'button', className: 'seg size', textContent: s.id, ariaLabel: `Size ${s.id}`,
-      title: `${garment.name} ${s.id}: chest ${s.chest}, length ${s.length}, shoulder ${s.shoulder} cm` });
-    b.dataset.size = s.id;
-    b.addEventListener('click', () => h.onSize(s.id));
-    return b;
-  });
-  const rec = el('div', { className: 'g-rec' });
-  // WP20: garment mode (shell shirt / stitched + simulated pattern), status, skip, high detail
-  const modeBtns = [['shell', 'Shell', 'Shirt shaped from the body surface (fast, no folds)'], ['stitched', 'Stitched', 'The sewing pattern sewn and draped by cloth simulation']].map(([id, label, title]) => {
-    const b = el('button', { type: 'button', className: 'seg', textContent: label, title });
-    b.dataset.mode = id;
-    b.addEventListener('click', () => h.onMode?.(id));
-    return b;
-  });
-  const skip = el('button', { type: 'button', className: 'g-skip', textContent: 'Skip', title: 'Jump to the settled result' });
+export function createClothing(slots, garment, h) {
+  // ---- Fit tab
+  const thumbHost = el('div', { className: 'wear-thumb' });
+  const wearName = el('div', { className: 'wear-name' });
+  const wearSub = el('div', { className: 'wear-sub' });
+  const onSw = toggle('Wear', 'Show or hide the shirt', (on) => h.onOn(on));
+  const wear = el('div', { className: 'card wear' }, [thumbHost, el('div', { className: 'wear-text' }, [wearName, wearSub]), onSw.node]);
+
+  let sizes = segmented([], () => {}, {});
+  const sizeHost = el('div', { className: 'size-host' });
+  const recLine = el('div', { className: 'rec-line' });
+  const cartNote = el('div', { className: 'cart-note', hidden: true });
+  const sizeCard = el('div', { className: 'card' }, [
+    el('div', { className: 'card-title' }, [el('span', { textContent: 'Size' }), el('span', { className: 'card-hint', textContent: 'try any size — the cart is not changed' })]),
+    sizeHost, recLine, cartNote,
+  ]);
+
+  const dia = diagram();
+  const list = el('div', { className: 'fitlist' });
+  const cells = {};
+  for (const [id, label] of ROWS) {
+    const chip = el('span', { className: 'vchip' });
+    const text = el('span', { className: 'fl-text' });
+    const row = el('div', { className: 'fl-row', title: TIPS[id] }, [el('span', { className: 'fl-dot' }), el('span', { className: 'fl-main' }, [el('span', { className: 'fl-name', textContent: label }), text]), chip]);
+    row.dataset.region = id;
+    row.addEventListener('pointerenter', () => dia.classList.add(`hl-${id}`));
+    row.addEventListener('pointerleave', () => dia.classList.remove(`hl-${id}`));
+    cells[id] = { row, chip, text };
+    list.append(row);
+  }
+  const headline = el('div', { className: 'fit-head' });
+  const mapSw = toggle('Fit heat-map on the avatar', 'Colour the shirt by fit: tight (orange) to loose (blue)', (on) => h.onMap(on));
+  const ticks = el('div', { className: 'ramp-ticks' });
+  const legend = el('div', { className: 'ramp-legend', hidden: true }, [el('div', { className: 'ramp', style: `background: linear-gradient(90deg, ${FIT_RAMP.join(', ')})` }), ticks]);
+  const patternBtn = el('button', { type: 'button', className: 'btn secondary grow', title: 'Show the flat sewing pattern of the selected size', ariaPressed: 'false' }, [icon(ICONS.ruler), el('span', { className: 'pat-label', textContent: 'Sewing pattern' })]);
+  patternBtn.addEventListener('click', () => h.onPattern?.());
+  patternBtn.hidden = !h.onPattern;
+  const fitCard = el('div', { className: 'card' }, [
+    el('div', { className: 'card-title', textContent: 'How it fits' }), headline,
+    el('div', { className: 'fitgrid' }, [dia, list]),
+    el('div', { className: 'divider' }), mapSw.node, legend,
+  ]);
+  const back = el('button', { type: 'button', className: 'btn ghost' }, [el('span', { textContent: 'Cart' })]);
+  back.addEventListener('click', () => h.onBack());
+  const keep = el('button', { type: 'button', className: 'btn primary grow' });
+  keep.addEventListener('click', () => h.onKeep(current.size));
+  slots.fit.replaceChildren(
+    el('div', { className: 'tp-scroll' }, [wear, sizeCard, fitCard, el('div', { className: 'row-btns' }, [patternBtn])]),
+    el('div', { className: 'tp-foot' }, [back, keep]),
+  );
+
+  // ---- Advanced tab: garment
+  const modeSeg = segmented([['shell', 'Shell', 'Shirt shaped from the body surface (fast, no folds)'], ['stitched', 'Stitched', 'The sewing pattern sewn and draped by cloth simulation']], (m) => h.onMode?.(m), { label: 'Garment mode' });
+  const motionSeg = segmented([['live', 'Live', 'Simulate the sewn cloth while the body moves'], ['off', 'Follow body', 'The draped cloth follows the body by skinning (no simulation)']], (m) => h.onMotion?.(m), { label: 'Cloth motion' });
+  const sewSw = toggle('Show sewing & draping', 'Watch the simulation frames instead of only the settled result', (on) => h.onShowSewing?.(on));
+  const skip = el('button', { type: 'button', className: 'btn secondary sm', textContent: 'Skip', title: 'Jump to the settled result' });
   skip.addEventListener('click', () => h.onSkip?.());
   const statusText = el('span', { className: 'g-status-text' });
   const status = el('div', { className: 'g-status' }, [statusText, skip]);
   const note = el('div', { className: 'g-note' });
-  // WP21: cloth motion while a clip plays (live simulation / follow the body by skinning)
-  const motionBtns = [['live', 'Live', 'Simulate the sewn cloth while the body moves (swing, folds, contact)'], ['off', 'Off (follow body)', 'The draped cloth follows the body by skinning (no simulation)']].map(([id, label, title]) => {
-    const b = el('button', { type: 'button', className: 'seg', textContent: label, title });
-    b.dataset.motion = id;
-    b.addEventListener('click', () => h.onMotion?.(id));
-    return b;
-  });
-  const motionRow = el('div', { className: 'g-mode', hidden: true }, [
-    el('span', { className: 'g-mode-label', textContent: 'Cloth motion' }),
-    el('div', { className: 'segmented', role: 'group', ariaLabel: 'Cloth motion' }, motionBtns),
-  ]);
-  const modeRow = el('div', { className: 'g-mode', hidden: !h.onMode }, [
-    el('span', { className: 'g-mode-label', textContent: 'Garment' }),
-    el('div', { className: 'segmented', role: 'group', ariaLabel: 'Garment mode' }, modeBtns),
-    // High detail (1 cm mesh) is not offered: at ~9,100 particles the solver does not hold the
-    // garment's true size within the time budget (see docs/NOTES.md WP20); QA: setHighDetail().
-  ]);
-  // WP19: flat sewing pattern of the selected size (patternView.js overlay over the 3D view)
-  const patternBtn = el('button', { type: 'button', className: 'btn secondary g-pattern', textContent: 'Sewing pattern',
-    title: 'Show the flat sewing pattern of the selected size', ariaPressed: 'false' });
-  patternBtn.addEventListener('click', () => h.onPattern?.());
-  patternBtn.hidden = !h.onPattern;
+  const recFull = el('div', { className: 'dev-line' });
   const table = el('div', { className: 'g-table' });
-  const cells = {};
+  const dev = {};
   for (const [id, label] of ROWS) {
     const ease = el('span', { className: 'g-ease' });
-    const verdict = el('span', { className: 'g-verdict' });
     const strain = el('span', { className: 'g-strain' });
-    const row = el('div', { className: 'g-row', title: TIPS[id] }, [el('span', { className: 'g-name', textContent: label }), ease, verdict, strain]);
-    cells[id] = { row, ease, verdict, strain };
-    table.append(row);
+    table.append(el('span', { className: 'g-name', textContent: label }), ease, strain);
+    dev[id] = { ease, strain };
   }
-  const ticks = el('div', { className: 'g-ticks' });
-  const legend = el('div', { className: 'g-legend', hidden: true }, [
-    el('div', { className: 'g-ramp', style: `background: linear-gradient(90deg, ${FIT_RAMP.join(', ')})` }), ticks,
-  ]);
-  let tickMode = null;
-  const setTicks = (stitched) => {
-    if (tickMode === stitched) return;
-    tickMode = stitched;
-    ticks.replaceChildren(...(stitched ? STRAIN_TICKS : VERDICTS).map((v) => el('span', { textContent: v })));
-  };
-  slot.replaceChildren(
-    el('div', { className: 'g-head' }, [
-      el('h2', { className: 'group-title', textContent: 'Clothing' }),
-      el('label', { className: 'soft', title: `${garment.name} (${garment.fitType}, ${garment.gender})` }, [on, el('span', { textContent: 'T-shirt' })]),
-      el('label', { className: 'soft', title: 'Colour the shirt by fit: tight (orange) to loose (blue)' }, [map, el('span', { textContent: 'Fit map' })]),
-    ]),
-    el('div', { className: 'segmented sizes', role: 'group', ariaLabel: 'T-shirt size' }, sizeBtns),
-    modeRow, motionRow, status, note, rec, table, legend, patternBtn,
-  );
-  slot.hidden = false;
-  setTicks(false);
-  status.hidden = true;
-  note.hidden = true;
+  const motionRow = el('div', { className: 'kv' }, [el('span', { textContent: 'Cloth motion' }), motionSeg.node]);
+  slots.advanced.replaceChildren(el('div', { className: 'card' }, [
+    el('div', { className: 'card-title', textContent: 'Garment simulation' }),
+    el('div', { className: 'kv', hidden: !h.onMode }, [el('span', { textContent: 'Garment' }), modeSeg.node]),
+    motionRow, sewSw.node, status, note,
+    el('div', { className: 'card-title sub', textContent: 'Ease (cm) · max fabric stretch' }), table, recFull,
+  ]));
 
-  return {
-    /** WP19: reflect the pattern overlay state on its button. */
+  let current = { size: null, cartSize: null };
+  let item = null;
+  let stitchedOn = false;
+  const setTicks = (stitched) => ticks.replaceChildren(...(stitched ? STRAIN_TICKS : VERDICTS).map((v) => el('span', { textContent: v })));
+  setTicks(false);
+
+  const api = {
+    /** Rebuild the size buttons for a garment JSON (cart items can have their own charts). */
+    setData(data) {
+      sizes = segmented(data.sizes.map((s) => [s.id, s.id, `${data.name} ${s.id}: chest ${s.chest}, length ${s.length}, shoulder ${s.shoulder} cm`]), (id) => h.onSize(id), { label: 'Size', cls: 'sizes full' });
+      sizeHost.replaceChildren(sizes.node);
+    },
+    /** The worn cart item and its size in the cart. */
+    setItem(it, cartSize) {
+      item = it;
+      current.cartSize = cartSize;
+      thumbHost.replaceChildren(teeThumb(it.color));
+      wearName.textContent = it.name;
+      wearSub.textContent = `${it.colorName} · ${fitLabel(it.fitType)}`;
+    },
+    setCartSize(s) { current.cartSize = s; api._foot(); },
+    _foot() {
+      const s = current.size, c = current.cartSize;
+      keep.disabled = s === c;
+      keep.replaceChildren(s === c ? icon(ICONS.check) : '', el('span', { textContent: s === c ? `${s} is in your cart` : `Keep ${s} in cart` }));
+    },
     setPatternOpen(open) {
       patternBtn.ariaPressed = String(open);
       patternBtn.classList.toggle('on', open);
-      patternBtn.textContent = open ? 'Close pattern' : 'Sewing pattern';
+      patternBtn.querySelector('.pat-label').textContent = open ? 'Close pattern' : 'Sewing pattern';
     },
-    /**
-     * WP20: stitched-mode state { mode, hd, status: { phase, text }, busy, clipPlaying,
-     * strain: { region: { max } } | null }; WP21: motion ('live' | 'off'), fallback (reason or ''), liveText.
-     */
+    /** Advanced: stitched-mode state (see Stitched). */
     setStitched(st) {
-      for (const b of modeBtns) b.classList.toggle('active', b.dataset.mode === st.mode);
-      const on = st.mode === 'stitched';
-      status.hidden = !on || !st.status.text;
+      modeSeg.set(st.mode);
+      stitchedOn = st.mode === 'stitched';
+      status.hidden = !stitchedOn || !st.status.text;
       statusText.textContent = st.status.text;
       status.classList.toggle('error', st.status.phase === 'error');
       skip.hidden = !(st.busy && st.status.phase !== 'waiting');
-      motionRow.hidden = !on || !h.onMotion;
-      for (const b of motionBtns) b.classList.toggle('active', b.dataset.motion === (st.motion ?? 'off'));
+      motionRow.hidden = !stitchedOn || !h.onMotion;
+      motionSeg.set(st.motion ?? 'off');
+      sewSw.set(st.showSewing);
       const live = st.motion === 'live' && !st.fallback;
-      note.textContent = st.fallback ? `Cloth motion paused (${st.fallback}): the cloth follows the body${st.recovering ? ' and restarts in a moment' : ' by skinning; click Live to retry'}.`
-        : live ? (st.liveText || 'Cloth motion: live simulation starts when the drape has settled.')
-          : 'Cloth motion off: the draped cloth follows the body by skinning (not simulated).';
-      note.classList.toggle('info', live);
-      note.hidden = !on || (!st.fallback && !(st.clipPlaying || live));
-      setTicks(on);
-      table.classList.toggle('stitched', on && Boolean(st.strain));
+      note.textContent = st.fallback ? `Cloth motion paused (${st.fallback}): the cloth follows the body${st.recovering ? ' and restarts in a moment' : '; pick Live to retry'}.`
+        : live ? (st.liveText || 'Live simulation starts when the drape has settled.') : 'The draped cloth follows the body by skinning (not simulated).';
+      note.hidden = !stitchedOn;
+      setTicks(stitchedOn);
       for (const [id] of ROWS) {
-        const v = on ? st.strain?.[id] : null;
-        cells[id].strain.textContent = v ? `${v.max.toFixed(1)} %` : '';
-        cells[id].strain.title = v ? `largest fabric stretch in this region (mean ${v.mean.toFixed(1)} %)` : '';
+        const v = stitchedOn ? st.strain?.[id] : null;
+        dev[id].strain.textContent = v ? `${v.max.toFixed(1)} %` : '–';
       }
     },
     /** Refresh from Garment.report(). */
     update(r) {
-      on.checked = r.on;
-      map.checked = r.fitMap;
+      onSw.set(r.on);
+      mapSw.set(r.fitMap);
       legend.hidden = !(r.on && r.fitMap);
-      for (const b of sizeBtns) {
-        b.classList.toggle('active', b.dataset.size === r.size);
-        b.classList.toggle('rec', b.dataset.size === r.recommended?.size);
-        b.ariaLabel = `Size ${b.dataset.size}${b.dataset.size === r.recommended?.size ? ' (recommended)' : ''}`;
+      current.size = r.size;
+      sizes.set(r.size);
+      const rec = r.recommended?.size;
+      for (const b of sizes.btns) {
+        const isRec = b.dataset.id === rec;
+        b.classList.toggle('rec', isRec);
+        b.ariaLabel = `Size ${b.dataset.id}${isRec ? ' (recommended)' : ''}`;
         b.disabled = !r.on;
       }
-      rec.textContent = r.recommended ? `Recommended ${r.recommended.size}: ${r.recommended.reason}.` : '';
-      table.classList.toggle('off', !r.on);
+      recLine.replaceChildren(...(r.recommended ? [icon(ICONS.sparkle, 'rec-ic'), el('span', {}, [el('span', { textContent: 'We recommend ' }), el('b', { textContent: rec }), el('span', { textContent: ` for you. ${shortReason(r.recommended)}` })])] : []));
+      recFull.textContent = r.recommended ? `Recommendation: ${r.recommended.size}: ${r.recommended.reason}.` : '';
+      const c = current.cartSize;
+      cartNote.hidden = !rec || !c || c === rec;
+      if (!cartNote.hidden) {
+        const sw = el('button', { type: 'button', className: 'link', textContent: `Switch to ${rec}` });
+        sw.addEventListener('click', () => { h.onSize(rec); });
+        cartNote.replaceChildren(el('span', { textContent: `Your cart has ${c}. ` }), sw);
+      }
+      const tight = [];
       for (const [id] of ROWS) {
         const f = r.fit?.[id];
-        const c = cells[id];
-        if (!f) { c.ease.textContent = '–'; c.verdict.textContent = ''; continue; }
-        c.ease.textContent = `${formatSigned(f.ease)} cm`;
-        c.verdict.textContent = f.verdict;
+        const cell = cells[id];
+        const shapes = dia.querySelectorAll(`[data-region="${id}"]`);
+        if (!f) { cell.text.textContent = '–'; cell.chip.textContent = ''; for (const s of shapes) s.style.removeProperty('--fc'); continue; }
         const k = (id === 'length' ? LENGTH_VERDICTS : VERDICTS).indexOf(f.verdict);
-        c.verdict.style.setProperty('--chip', FIT_RAMP[k] ?? '#ccc');
-        c.verdict.classList.toggle('dark', k === 0 || k === 4);
-        c.row.title = `${TIPS[id]}: ${f.garment.toFixed(1)} − ${f.body.toFixed(1)} cm`;
+        const col = FIT_RAMP[k] ?? '#ccc';
+        cell.chip.textContent = f.verdict;
+        cell.chip.style.setProperty('--chip', col);
+        cell.chip.classList.toggle('dark', k === 0 || k === 4);
+        cell.row.style.setProperty('--fc', col);
+        cell.text.textContent = plain(id, f);
+        cell.row.title = `${TIPS[id]}: ${f.garment.toFixed(1)} − ${f.body.toFixed(1)} cm`;
+        for (const s of shapes) s.style.setProperty('--fc', col);
+        dev[id].ease.textContent = `${formatSigned(f.ease)}`;
+        if (k === 0) tight.push(id);
       }
+      const bad = tight.length > 0;
+      const names = tight.filter((id) => id !== 'length').map((id) => ({ hem: 'hem', shoulders: 'shoulders' }[id] ?? id));
+      const and = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] ?? '');
+      const msg = [names.length ? `too tight at the ${and(names)}` : '', tight.includes('length') ? 'too short' : ''].filter(Boolean).join(' and ');
+      headline.className = `fit-head ${bad ? 'bad' : 'good'}`;
+      headline.replaceChildren(icon(bad ? ICONS.info : ICONS.check), el('span', {
+        textContent: !r.fit?.chest ? '' : bad ? `${r.size} is ${msg}.` : `${r.size} fits you${r.size === rec ? ' — our pick' : ''}.`,
+      }));
+      list.classList.toggle('off', !r.on);
+      api._foot();
     },
   };
+  api.setData(garment);
+  return api;
 }

@@ -115,14 +115,18 @@ export function createPatternView(host, data, opt) {
     if (on) render();
     opt.onToggle?.(on);
   }
-  window.addEventListener('keydown', (e) => { if (st.open && e.key === 'Escape') setOpen(false); });
+  const onKey = (e) => { if (st.open && e.key === 'Escape') setOpen(false); };
+  window.addEventListener('keydown', onKey);
   let rz = 0;
-  new ResizeObserver(() => { cancelAnimationFrame(rz); rz = requestAnimationFrame(render); }).observe(stage);
+  const ro = new ResizeObserver(() => { cancelAnimationFrame(rz); rz = requestAnimationFrame(render); });
+  ro.observe(stage);
 
   return {
     get state() { return { ...st }; },
     get open() { return st.open; },
     setOpen, toggle: () => setOpen(!st.open),
+    /** Remove the overlay (the garment was swapped for another product). */
+    destroy() { window.removeEventListener('keydown', onKey); ro.disconnect(); root.remove(); },
     setSize(id) { if (id !== st.size) { st.size = id; st.pinned = null; render(); } },
     set(o) {
       for (const k of ['mesh', 'compare', 'allowance', 'h']) if (o[k] !== undefined) st[k] = o[k];
