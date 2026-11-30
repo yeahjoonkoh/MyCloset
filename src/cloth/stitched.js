@@ -45,6 +45,7 @@ export class Stitched {
       onReady: (info) => { this.liveInfo = info; this.liveReadyAt = performance.now(); this.onChange(); },
       onFold: (d) => { if (this.liveInfo?.foldIdx && this.settled) this.garment.setFold(this.liveInfo.foldIdx, d, this.settled.k); },
       onStats: (st, fit) => this._liveStats(st, fit),
+      soft: () => jiggle?.now?.(), // soft-tissue offsets of the newest pose (model units)
       onFail: (why) => this._fail(why),
     });
     this.liveStats = null;

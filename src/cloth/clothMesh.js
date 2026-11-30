@@ -125,8 +125,7 @@ export class ClothMesh {
       this.material.sheenColor.copy(col.clone().lerp(new THREE.Color('#ffffff'), 0.35));
     });
     this.depth = new THREE.MeshDepthMaterial();
-    this.depth.onBeforeCompile = (sh) => jiggle.patch(sh);
-    this.depth.customProgramCacheKey = () => 'cloth-depth-v1';
+    this.depth.customProgramCacheKey = () => 'cloth-depth-v2';
     this.mesh = null;
     this.n = 0;
     this.k = 100; // cm per model unit (100 * scale)
@@ -139,7 +138,7 @@ export class ClothMesh {
       sheen: 0.5, sheenRoughness: 0.75, sheenColor: col.clone().lerp(new THREE.Color('#ffffff'), 0.35),
     });
     mat.onBeforeCompile = (sh) => {
-      this.jiggle.patch(sh);
+      // (no soft-tissue offsets here any more: the simulation collides with the moving skin, see collider.js setJiggle)
       Object.assign(sh.uniforms, this.garment.uniforms, this.shell);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>\n${VERT_DECL}`)
@@ -149,7 +148,7 @@ export class ClothMesh {
         .replace('#include <common>', `#include <common>\n${FRAG_DECL}`)
         .replace('#include <alphatest_fragment>', `${FRAG_APPLY}\n#include <alphatest_fragment>`);
     };
-    mat.customProgramCacheKey = () => 'cloth-shirt-v3';
+    mat.customProgramCacheKey = () => 'cloth-shirt-v4';
     return mat;
   }
 

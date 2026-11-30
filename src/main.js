@@ -517,11 +517,12 @@ async function main() {
     if (mannequin.mesh) {
       mannequin.root.updateMatrixWorld(true);
       // the newest pose goes to the cloth simulation; the body is drawn as late as the cloth (poseDelay.js)
+      jiggle.update(dt); // soft-tissue motion of the newest pose: the cloth simulation collides with it
       const want = stitched?.capture(dt) ?? 0;
       if (poseDelay.bones !== mannequin.mesh.skeleton.bones) poseDelay.attach(mannequin.mesh.skeleton.bones);
       const lag = poseDelay.step(dt, want, Boolean(stitched?.live.qa)); // QA poses body and cloth together: no delay
       if (lag > 0) mannequin.root.updateMatrixWorld(true);
-      jiggle.update(dt);
+      jiggle.show(lag);  // ... and is drawn as late as the body and the cloth
       stitched?.frame(dt, lag);
     }
   };

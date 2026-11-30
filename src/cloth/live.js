@@ -105,6 +105,7 @@ export class LiveSim {
     // stood still for the rest of it, which threw the cloth about (hem swing in the run 14 -> 36-60 cm
     // whenever the simulation was one message behind).
     this.H = []; this.Hpool = [];
+    this.Jc = new Float64Array(27); this.Jp = new Float64Array(27); // soft-tissue slot offsets (cm): now, one substep ago
     this.started = false;
     this.p = new Float64Array(3 * n); this.vs = new Float64Array(3 * n);
     this.M = new Float64Array(24);
@@ -178,7 +179,8 @@ export class LiveSim {
    * New pose at time T (s). teleport (or a detected jump): the body jumped; the cloth is simulated
    * through a short blend from the old pose to the new one before time goes on. Returns the frames simulated.
    */
-  pose(T, B, teleport = false) {
+  pose(T, B, teleport = false, J = null) {
+    this._Jin = J;
     const P = this.P, dtF = 1 / P.fps;
     if (!this.started || teleport || this._jump(B, T - this.TB)) {
       if (!this.started) this._dress(B, P.dressFrames); else { this.resets++; this._blend(B, P.blendFrames); }
@@ -229,7 +231,9 @@ export class LiveSim {
     while (H.length >= HIST) this.Hpool.push(H.shift().P);
     const P = this.Hpool.pop() ?? new Float64Array(B.length);
     P.set(B);
-    H.push({ T, P });
+    const J = new Float64Array(27);
+    if (this._Jin) J.set(this._Jin);
+    H.push({ T, P, J });
   }
 
   /** Body pose at time t from the history (linear between the two recorded poses around t) into Pc. */
@@ -240,6 +244,7 @@ export class LiveSim {
     const b = H[k], a = H[Math.max(0, k - 1)];
     const u = b.T > a.T ? Math.min(1, Math.max(0, (t - a.T) / (b.T - a.T))) : 1;
     lerpPose(a.P, b.P, u, this.Pc);
+    for (let q = 0; q < 27; q++) this.Jc[q] = a.J[q] + u * (b.J[q] - a.J[q]); // soft-tissue offsets of that moment
   }
 
   /**
@@ -264,7 +269,7 @@ export class LiveSim {
       if (this.blending || this.H.length < 2) {
         const a = this.TB > this.TA ? Math.min(1, Math.max(0, (t - this.TA) / (this.TB - this.TA))) : 1;
         lerpPose(this.PA, this.PB, a, this.Pc);
-      } else this._poseAt(t);
+      } else { this.Jp.set(this.Jc); this._poseAt(t); this.coll.setJiggle(this.Jc, this.Jp); }
       this.coll.setPose(this.Pc);
       this.car.update(this.Pc);
       if (s % P.discoverEvery === 0) this.coll.discover(this.c.x, this.c.w);

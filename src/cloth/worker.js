@@ -3,7 +3,7 @@
 //                   { type: 'skip', job }      stop sending frames, finish as fast as possible
 //                   { type: 'cancel' }         drop the running job (and the live simulation)
 //                   { type: 'live-start', job, SI, SW, skin: { index, weight }, names, heads, opt }
-//                   { type: 'pose', job, T, B, teleport, recycle }   one per displayed frame (at most one in flight)
+//                   { type: 'pose', job, T, B, J (soft-tissue slot offsets, cm), teleport, recycle }   one per displayed frame (at most one in flight)
 //                   { type: 'live-config', opt }   QA: { adapt, substeps, inject }
 //                   { type: 'live-stop' }
 //   worker -> main  { type: 'start', job, mesh: { n, triangles, rep, fields, vertexPiece } }
@@ -81,6 +81,7 @@ function liveStart(m) {
     colliders.set(body.key, coll);
     while (colliders.size > 2) colliders.delete(colliders.keys().next().value);
   }
+  if (m.soft) coll.setSoft({ w: m.soft.w, arm: m.soft.arm, x: Float32Array.from({ length: body.pos.length / 3 }, (_, v) => body.pos[3 * v]) });
   const F = job.mesh.fields, hem = [];
   for (let i = 0; i < job.D.cloth.n; i++) if (F[4 * i + 2] < 1 && job.D.cloth.rep[i] === i) hem.push(i);
   const sim = new LiveSim(job, coll, { SI: m.SI, SW: m.SW }, m.names, { ...m.opt, u0: last.x0, G: job.D.G, hem: Int32Array.from(hem), arms: body.B.arm });
@@ -97,7 +98,7 @@ function pose(m) {
   if (!live || live.id !== m.job || cur) { self.postMessage({ type: 'live', job: m.job, T: m.T, u: null, B: m.B, stats: null }, [m.B.buffer]); return; }
   const L = live, sim = L.sim;
   const before = sim.frames, resets = sim.resets;
-  sim.pose(m.T, m.B, m.teleport);
+  sim.pose(m.T, m.B, m.teleport, m.J);
   const stepped = sim.frames - before, placed = sim.resets !== resets;
   let u = null;
   const tr = [m.B.buffer];

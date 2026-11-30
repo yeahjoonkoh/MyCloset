@@ -12,7 +12,7 @@
 // matrix change over the substep (friction carries the cloth with the body).
 
 import { ClusterSet, boneRemap, xform } from './clusters.js';
-import { buildPartGrid, cidAt, sample, NONE } from './partSdf.js';
+import { buildPartGrid, cidAt, vidAt, sample, NONE } from './partSdf.js';
 
 export const COLLIDE = {
   cell: 0.5, band: 1.5, reach: 4, inner: 10, // grid (cm)
@@ -45,6 +45,7 @@ const NEXT = { Hips: 'Spine', Spine: 'Spine1', Spine1: 'Spine2', Spine2: 'Neck',
 
 const _r = new Float64Array(3), _q = new Float64Array(3), _g = new Float64Array(3);
 const _c = new Float64Array(8 * 8); // contacts of one particle (project)
+const _j = new Float64Array(6);
 
 export class Collider {
   /**
@@ -135,6 +136,30 @@ export class Collider {
     this.clusters.update(B, reset);
   }
 
+  /**
+   * Soft-tissue motion of the body (jiggle.js): the skin is not where the bones put it but offset
+   * by the region springs (belly, chest, buttocks, thighs, upper arms). weights: { w: 4 per body
+   * vertex (belly, chest, buttocks, thigh), arm: 1 per vertex, x: rest x per vertex (cm) }.
+   * J / Jp: the 9 slot offsets (cm, model space) now and one substep ago (belly; chest L, R;
+   * buttocks L, R; thigh L, R; upper arm L, R), as in the body's vertex shader.
+   * The cloth collides with the skin where it is drawn: before, the motion was only added to the
+   * drawn skin (and to the drawn cloth by the weights it had at the rest drape), so a bouncing bust or
+   * belly came through cloth that had moved since.
+   */
+  setSoft(weights) { this.soft = weights; }
+  setJiggle(J, Jp) { this.J = J; this.Jp = Jp; }
+
+  /** Soft-tissue offset (cm) of body vertex v for slot offsets J into out[o..o+2]. */
+  _softAt(v, J, out, o) {
+    const S = this.soft, w = S.w, x = S.x[v];
+    const t = x <= -1.5 ? 0 : x >= 1.5 ? 1 : (x + 1.5) / 3, jl = t * t * (3 - 2 * t), jr = 1 - jl;
+    const wb = w[4 * v], wc = w[4 * v + 1], wu = w[4 * v + 2], wt = w[4 * v + 3], wa = S.arm[v];
+    for (let q = 0; q < 3; q++) {
+      out[o + q] = J[q] * wb + (jl * J[3 + q] + jr * J[6 + q]) * wc + (jl * J[9 + q] + jr * J[12 + q]) * wu
+        + (jl * J[15 + q] + jr * J[18 + q]) * wt + (jl * J[21 + q] + jr * J[24 + q]) * wa;
+    }
+  }
+
   /** Which part / cluster each free particle is near (call a few times per frame). */
   discover(x, w) {
     const { B, cap, posed, parts, C } = this, S = C.slots, reach = C.reach;
@@ -212,6 +237,7 @@ export class Collider {
   project(x, p, w, thick, mu, dt) {
     const { parts, slotP, slotC, contact, cn, cpen, cvs } = this, S = this.C.slots;
     const { M, Mi, Mp } = this.clusters;
+    const soft = this.soft, J = this.J;
     const lock = -Math.cos(2 * Math.atan(mu)); // normals' dot below this: self-locking wedge
     this.pinched = 0; this.gripped = 0;
     for (let i = 0; i < this.n; i++) {
@@ -225,6 +251,17 @@ export class Collider {
         if (k < 0) break;
         const o = 12 * slotC[S * i + s];
         xform(Mi, o, x[ix], x[ix + 1], x[ix + 2], _r);
+        // soft-tissue motion: the skin near this point is offset by _j (cm); the test is made in the
+        // frame of the moving skin (the point shifted back by the offset)
+        let jx = 0, jy = 0, jz = 0, jdx = 0, jdy = 0, jdz = 0;
+        if (soft && J) {
+          const v = vidAt(parts[k].grid, _r[0], _r[1], _r[2]);
+          if (v >= 0) {
+            this._softAt(v, J, _j, 0); this._softAt(v, this.Jp ?? J, _j, 3);
+            jx = _j[0]; jy = _j[1]; jz = _j[2]; jdx = jx - _j[3]; jdy = jy - _j[4]; jdz = jz - _j[5];
+            if (jx || jy || jz) xform(Mi, o, x[ix] - jx, x[ix + 1] - jy, x[ix + 2] - jz, _r);
+          }
+        }
         const dr = sample(parts[k].grid, _r[0], _r[1], _r[2], _g);
         if (!(dr < 1.5 * thick + 0.3)) continue;
         const gl = Math.sqrt(_g[0] * _g[0] + _g[1] * _g[1] + _g[2] * _g[2]);
@@ -245,7 +282,7 @@ export class Collider {
         xform(Mp, o, rx, ry, rz, _q);
         const c = 8 * nc;
         _c[c] = nx; _c[c + 1] = ny; _c[c + 2] = nz; _c[c + 3] = pen;
-        _c[c + 4] = sx - _q[0]; _c[c + 5] = sy - _q[1]; _c[c + 6] = sz - _q[2]; _c[c + 7] = k;
+        _c[c + 4] = sx - _q[0] + jdx; _c[c + 5] = sy - _q[1] + jdy; _c[c + 6] = sz - _q[2] + jdz; _c[c + 7] = k; // (+ the soft-tissue motion of the skin over the substep)
         nc++;
       }
       if (!nc) { cpen[i] = 0; continue; }

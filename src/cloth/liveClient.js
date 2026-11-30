@@ -59,7 +59,8 @@ export class LiveClient {
     names.forEach((nm, i) => { const p = heads[nm] ?? [0, 0, 0]; for (let q = 0; q < 3; q++) hd[3 * i + q] = p[q] * k; });
     const g = body.geometry.attributes;
     worker.postMessage({ type: 'live-start', job, SI: skin.SI, SW: skin.SW, names, heads: hd,
-      skin: { index: Uint16Array.from(g.skinIndex.array), weight: Float32Array.from(g.skinWeight.array) }, opt });
+      skin: { index: Uint16Array.from(g.skinIndex.array), weight: Float32Array.from(g.skinWeight.array) },
+      soft: g.jiggleW ? { w: Float32Array.from(g.jiggleW.array), arm: Float32Array.from(g.jiggleArm.array) } : null, opt });
     this.active = true; this.ready = false; this.inflight = false; this.tele = true;
     this.delay = DELAY; this.age = 0; this.gap = 1 / 60; this.lastT = -Infinity;
     this.rate = 1; this.simT = -Infinity;
@@ -86,12 +87,21 @@ export class LiveClient {
     }
   }
 
+  /** The body's soft-tissue slot offsets of this moment (jiggle.js), cm in model space: 9 x 3. */
+  _soft() {
+    const o = this.h.soft?.();
+    if (!o) return null;
+    const J = new Float32Array(27);
+    for (let q = 0; q < 27; q++) J[q] = o[q] * this.k;
+    return J;
+  }
+
   /** captured: send the pose taken by capture() (the frame loop); else the body's bones as they are now (QA). */
   _send(captured = false) {
     const B = this.pool.pop();
     if (!B) return false;
     if (captured && this.cap) B.set(this.cap); else this._bones(B);
-    const msg = { type: 'pose', job: this.job, T: captured && this.cap ? this.capT : this.T, B, teleport: this.tele, recycle: this.recycle };
+    const msg = { type: 'pose', job: this.job, T: captured && this.cap ? this.capT : this.T, B, J: captured && this.cap ? this.capJ : this._soft(), teleport: this.tele, recycle: this.recycle };
     const tr = [B.buffer];
     if (this.recycle) tr.push(this.recycle.buffer);
     this.recycle = null;
@@ -123,6 +133,7 @@ export class LiveClient {
     if (!this.cap || this.cap.length !== 12 * this.nb) this.cap = new Float32Array(12 * this.nb);
     this._bones(this.cap);
     this.capT = this.T;
+    this.capJ = this._soft();
     const want = Math.min(DELAY_MAX, Math.max(DELAY, this.age + this.gap + 1 / 120));
     this.delay += Math.max(-0.1 * dt, Math.min(0.1 * dt, want - this.delay));
     return this.delay;

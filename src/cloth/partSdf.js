@@ -45,6 +45,7 @@ export function buildPartGrid(P0, N, tris0, vclu0, opt = {}) {
   const d = new Float32Array(cells), best = new Float32Array(cells).fill(Infinity);
   const st = new Uint8Array(cells); // 0 unknown, 1 band, 2 open boundary, 3 filled
   const cid = new Uint16Array(cells).fill(NONE);
+  const vid = new Int32Array(cells).fill(-1); // closest surface vertex (soft-tissue weights are looked up there, collider.js)
   const bc = new Float64Array(3), b2 = band * band;
   for (let t = 0; t < tris.length; t += 3) {
     const va = tris[t], vb = tris[t + 1], vc = tris[t + 2], ia = 3 * va, ib = 3 * vb, ic = 3 * vc;
@@ -71,13 +72,14 @@ export function buildPartGrid(P0, N, tris0, vclu0, opt = {}) {
           if (e2 >= b2 || e2 >= best[c]) continue;
           best[c] = e2;
           const e = Math.sqrt(e2);
-          if (cap) { d[c] = e; st[c] = 2; cid[c] = vclu[bc[1] >= bc[2] ? vb : vc]; continue; }
+          if (cap) { d[c] = e; st[c] = 2; cid[c] = vclu[bc[1] >= bc[2] ? vb : vc]; vid[c] = -1; continue; }
           const sx = bc[0] * N[ia] + bc[1] * N[ib] + bc[2] * N[ic], sy = bc[0] * N[ia + 1] + bc[1] * N[ib + 1] + bc[2] * N[ic + 1], sz = bc[0] * N[ia + 2] + bc[1] * N[ib + 2] + bc[2] * N[ic + 2];
           d[c] = ex * sx + ey * sy + ez * sz >= 0 ? e : -e;
           const za = bc[0] < 1e-7, zb = bc[1] < 1e-7, zc = bc[2] < 1e-7;
           const open = za && zb ? oc : zb && zc ? oa : za && zc ? ob : za ? obc : zb ? oca : zc ? oab : false;
           st[c] = open && e > 0.05 ? 2 : 1;
-          cid[c] = vclu[bc[0] >= bc[1] && bc[0] >= bc[2] ? va : bc[1] >= bc[2] ? vb : vc];
+          vid[c] = bc[0] >= bc[1] && bc[0] >= bc[2] ? va : bc[1] >= bc[2] ? vb : vc;
+          cid[c] = vclu[vid[c]];
         }
       }
     }
@@ -143,13 +145,13 @@ export function buildPartGrid(P0, N, tris0, vclu0, opt = {}) {
   layer.fill(0);
   for (let c = 0; c < cells; c++) if (cid[c] !== NONE) queue[qt++] = c;
   let src = 0;
-  const grow = (q) => { if (cid[q] !== NONE) return; cid[q] = cid[src]; layer[q] = layer[src] + 1; queue[qt++] = q; };
+  const grow = (q) => { if (cid[q] !== NONE) return; cid[q] = cid[src]; vid[q] = vid[src]; layer[q] = layer[src] + 1; queue[qt++] = q; };
   while (qh < qt) {
     src = queue[qh++];
     if (layer[src] >= R) continue;
     nbr(src, grow);
   }
-  return { o: [x0, y0, z0], h, nx, ny, nz, band, d, cid, cells };
+  return { o: [x0, y0, z0], h, nx, ny, nz, band, d, cid, vid, cells };
 }
 
 /**
@@ -192,6 +194,13 @@ export function cidAt(g, x, y, z) {
   const i = Math.round((x - g.o[0]) / g.h), j = Math.round((y - g.o[1]) / g.h), k = Math.round((z - g.o[2]) / g.h);
   if (i < 0 || j < 0 || k < 0 || i >= g.nx || j >= g.ny || k >= g.nz) return NONE;
   return g.cid[k * g.nx * g.ny + j * g.nx + i];
+}
+
+/** Closest surface vertex at the cell nearest to (x, y, z), or -1. */
+export function vidAt(g, x, y, z) {
+  const i = Math.round((x - g.o[0]) / g.h), j = Math.round((y - g.o[1]) / g.h), k = Math.round((z - g.o[2]) / g.h);
+  if (i < 0 || j < 0 || k < 0 || i >= g.nx || j >= g.ny || k >= g.nz) return -1;
+  return g.vid[k * g.nx * g.ny + j * g.nx + i];
 }
 
 /** Trilinear distance at (x, y, z) and its gradient into grad[0..2]; NaN near an open boundary; +band outside the grid. */

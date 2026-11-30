@@ -148,6 +148,25 @@ export class Jiggle {
     this.data = new WeakMap();    // mesh -> { centroids, maxW, bone indices }
     this.out = SLOTS.map(() => new THREE.Vector3()); // displayed world offsets (m)
     this.peak = new Float32Array(SLOTS.length);
+    // the offsets of the newest pose (mesh local, model units; 3 per slot) and their recent history:
+    // the cloth simulation gets the newest ones, the body is drawn with those of `lag` seconds ago
+    // (poseDelay.js), the same moment as its pose
+    this.cur = new Float32Array(3 * SLOTS.length);
+    this.hist = []; this.t = 0;
+  }
+
+  /** Slot offsets of the newest pose (model units, 3 per slot), for the cloth simulation. */
+  now() { return this.cur; }
+
+  /** Draw the body with the offsets of `lag` seconds ago (0 = the newest). */
+  show(lag = 0) {
+    const H = this.hist, U = this.uniform.value;
+    if (!(lag > 0) || H.length < 2) { for (let k = 0; k < SLOTS.length; k++) U[k].set(this.cur[3 * k], this.cur[3 * k + 1], this.cur[3 * k + 2]); return; }
+    const at = this.t - lag;
+    let k = H.length - 1;
+    while (k > 0 && H[k - 1].t >= at) k--;
+    const b = H[k], a = H[Math.max(0, k - 1)], u = b.t > a.t ? Math.min(1, Math.max(0, (at - a.t) / (b.t - a.t))) : 1;
+    for (let q = 0; q < SLOTS.length; q++) U[q].set(a.o[3 * q] + u * (b.o[3 * q] - a.o[3 * q]), a.o[3 * q + 1] + u * (b.o[3 * q + 1] - a.o[3 * q + 1]), a.o[3 * q + 2] + u * (b.o[3 * q + 2] - a.o[3 * q + 2]));
   }
 
   /** Prepare a body mesh (weights, attributes, shaders) and make it the driven one. */
@@ -249,6 +268,10 @@ export class Jiggle {
     });
     this.springs.step(dt, this.anchors);
     this._write();
+    this.t += dt;
+    const f = this.hist.length > 40 ? this.hist.shift() : { t: 0, o: new Float32Array(3 * SLOTS.length) };
+    f.t = this.t; f.o.set(this.cur);
+    this.hist.push(f);
   }
 
   /** Spring state -> displayed offsets (world) -> shader uniforms (mesh local). */
@@ -258,7 +281,7 @@ export class Jiggle {
     const d = on && this.data.get(this.mesh);
     SLOTS.forEach((s, k) => {
       const o = this.out[k];
-      if (!on) { o.set(0, 0, 0); this.uniform.value[k].set(0, 0, 0); return; }
+      if (!on) { o.set(0, 0, 0); this.uniform.value[k].set(0, 0, 0); this.cur.fill(0, 3 * k, 3 * k + 3); return; }
       const r = JIGGLE.regions[s.ri];
       o.set(this.springs.x[3 * k], this.springs.x[3 * k + 1], this.springs.x[3 * k + 2]);
       const len = o.length() * this.tissue[s.ri] * JIGGLE.strength;
@@ -267,6 +290,7 @@ export class Jiggle {
       if (r.downCm && o.y < 0) o.y = -softClamp(-o.y, r.downCm / 100);
       this.peak[k] = Math.max(this.peak[k], o.length() * d.maxW[s.ri]);
       this.uniform.value[k].copy(o).applyMatrix3(_m3); // world -> mesh local (root scale)
+      this.cur[3 * k] = this.uniform.value[k].x; this.cur[3 * k + 1] = this.uniform.value[k].y; this.cur[3 * k + 2] = this.uniform.value[k].z;
     });
   }
 

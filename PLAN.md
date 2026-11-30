@@ -1463,3 +1463,17 @@ disk is 98 % full and iCloud offloaded the project files again and again mid-run
   methods of `garment.js`; no node test loads that file, the page caught it. Restored from HEAD.)
 - **Open, next:** the pin specks come from the soft-tissue motion, which is added to the drawn skin
   but not to the body the cloth collides with.
+- **Soft-tissue motion is part of the collision (same day).** The region springs (belly, chest,
+  buttocks, thighs, upper arms; `jiggle.js`) moved only the DRAWN skin, and the drawn cloth by the
+  weights it had at the rest drape; the simulation collided with the rigid body. Now the slot offsets
+  of the newest pose go to the worker with every pose (`LiveClient._soft`, pose history `J`), the
+  part grids know the closest body vertex per cell (`partSdf.js vid`), and `collider.js project()`
+  tests every contact in the frame of the moving skin (offset from that vertex's region weights,
+  `setSoft` / `setJiggle`; the skin's motion over the substep is part of the surface velocity). The
+  cloth shader no longer adds the offsets itself. The body is drawn with the offsets of `lag` ago
+  (`Jiggle.show`), the same moment as its pose and the cloth. Checked in the real loop, 61 fps, no
+  mask, 95 kg body, XL tee, dark skin / white cloth: dance and run, no specks (chest offset up to
+  2.2 cm in the run), 0 restarts. All 8 test suites pass, build OK.
+- **Open.** Hands (a finger can still cut between 2 cm cloth particles), cm-scale crumpled triangles
+  at the armpit rim, seam stretch across the closed armpit. The hoodie's cuff slides over the hand
+  with the arm hanging. The hoodie plays at ~0.83 speed on this machine (17 ms per simulated frame).
