@@ -148,7 +148,14 @@ export class Stitched {
   }
 
   /** Called every displayed frame after the body is posed (WP21). */
-  frame(dt) { if (this.live.active) this.live.frame(dt); }
+  /** Time scale of the scene (1; less when the simulation cannot keep up with real time, see liveClient.js). */
+  get rate() { return this.live.active && this.live.ready ? this.live.rate : 1; }
+
+  /** Before the body gets its shown pose: the newest pose goes to the simulation. Returns the delay (s) to show the body with. */
+  capture(dt) { return this.live.active ? this.live.capture(dt) : 0; }
+
+  /** After the body has its shown pose (`lag` s late). */
+  frame(dt, lag) { if (this.live.active) this.live.frame(dt, lag); }
 
   _ensureWorker() {
     if (this.worker) return;
@@ -256,7 +263,7 @@ export class Stitched {
     const s = this.liveStats;
     if (!this.live.active) return '';
     if (!this.live.ready || !s) return 'Cloth motion: preparing the body colliders…';
-    return `Cloth simulated live${s.simMsEma > 0 ? ` · ${s.simMsEma.toFixed(1)} ms/frame` : ''} · ${s.substeps} substeps${s.asleep ? ' · at rest' : ''}`;
+    return `Cloth simulated live${s.simMsEma > 0 ? ` · ${s.simMsEma.toFixed(1)} ms/frame` : ''} · ${s.substeps} substeps${s.asleep ? ' · at rest' : ''}${this.live.rate < 0.97 ? ` · playing at ${Math.round(100 * this.live.rate)} % speed` : ''}`;
   }
 
   /** Per-region max / mean strain (%) for the readout. */

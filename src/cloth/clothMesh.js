@@ -13,10 +13,32 @@ import { clothSkin } from './skinWeights.js';
 // share of a thigh's skin weight the cloth keeps (rest goes to the hips). 1: a hem resting on the thighs
 // rides with them in walk / run (splits a little) - lower values let the thigh pierce the hem.
 export const BIND = { thighKeep: 1 };
-const VERT_DECL = 'attribute vec4 gEdge;\nattribute float gFit;\nattribute vec3 gUV;\nvarying vec4 vGEdge;\nvarying float vGFit;\nvarying vec3 vGUV;\n';
+const VERT_DECL = `attribute vec4 gEdge;
+attribute float gFit;
+attribute vec3 gUV;
+attribute float gSide;   // +1 outer face, -1 inner face of the fabric
+uniform float gThick;    // fabric thickness (model units)
+uniform vec4 gLayers;    // extra layers at: neck rib, sleeve hem / cuff, body hem / waistband, their width (cm)
+varying vec4 vGEdge;
+varying float vGFit;
+varying vec3 vGUV;
+varying float vGSide;
+`;
+// The fabric has its real thickness: the mesh is drawn as an outer and an inner face, each half the
+// thickness off the simulated mid-surface along the normal, joined by a rim at every free edge (hems,
+// sleeve openings, neckline). Folded hems and double rib bands are several layers thick.
+const VERT_THICK = `
+{
+  float gw = gLayers.w;
+  float layers = 1.0 + gLayers.x * (1.0 - smoothstep(gw - 0.3, gw + 0.3, gEdge.x))
+    + gLayers.y * (1.0 - smoothstep(gw - 0.3, gw + 0.3, gEdge.y)) + gLayers.z * (1.0 - smoothstep(gw - 0.3, gw + 0.3, gEdge.z));
+  transformed += normal * (0.5 * gSide * gThick * layers);
+}
+`;
 const FRAG_DECL = `varying vec4 vGEdge;
 varying float vGFit;
 varying vec3 vGUV;
+varying float vGSide;
 uniform float gMapOn;
 uniform vec3 gRamp[5];
 uniform float gRib;
@@ -85,7 +107,7 @@ const FRAG_APPLY = `
   st = max(st, max(gLine(vGEdge.y, gStitch + 0.6, 0.04), gLine(vGEdge.z, gStitch + 0.6, 0.04)));
   st = max(st, 0.8 * gLine(vGEdge.w, 0.0, 0.09));
   base *= 1.0 - 0.16 * st;
-  if (!gl_FrontFacing) base *= 0.6;
+  if (vGSide < 0.0) base *= 0.6; // the inside of the garment
   diffuseColor.rgb = base;
 }
 `;
@@ -95,6 +117,8 @@ export class ClothMesh {
   constructor(garment, jiggle) {
     this.garment = garment;
     this.jiggle = jiggle;
+    this.shell = { gThick: { value: 0 }, gLayers: { value: new THREE.Vector4(0, 0, 0, 2) } };
+    this.thickCm = 0.07;
     this.material = this._material();
     garment.onColor?.((col) => {
       this.material.color.copy(col);
@@ -111,21 +135,36 @@ export class ClothMesh {
   _material() {
     const col = new THREE.Color(this.garment.data.color);
     const mat = new THREE.MeshPhysicalMaterial({
-      color: col, roughness: 0.92, metalness: 0, side: THREE.DoubleSide,
+      color: col, roughness: 0.92, metalness: 0, side: THREE.FrontSide, // a closed shell (outer face, inner face, rims)
       sheen: 0.5, sheenRoughness: 0.75, sheenColor: col.clone().lerp(new THREE.Color('#ffffff'), 0.35),
     });
     mat.onBeforeCompile = (sh) => {
       this.jiggle.patch(sh);
-      Object.assign(sh.uniforms, this.garment.uniforms);
+      Object.assign(sh.uniforms, this.garment.uniforms, this.shell);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>\n${VERT_DECL}`)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGEdge = gEdge;\nvGFit = gFit;\nvGUV = gUV;');
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal *= gSide;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGEdge = gEdge;\nvGFit = gFit;\nvGUV = gUV;\nvGSide = gSide;\n${VERT_THICK}`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>\n${FRAG_DECL}`)
         .replace('#include <alphatest_fragment>', `${FRAG_APPLY}\n#include <alphatest_fragment>`);
     };
-    mat.customProgramCacheKey = () => 'cloth-shirt-v2';
+    mat.customProgramCacheKey = () => 'cloth-shirt-v3';
     return mat;
+  }
+
+  /**
+   * The fabric's real thickness (cm) and the extra layers at its edges, from the garment data:
+   * `fabric.thicknessMm` if given, else from the weight (plain jersey ~0.42 mm per 100 g/m2, brushed
+   * fleece from 300 g/m2 ~0.7 mm per 100 g/m2). A tee's hems are folded twice and stitched (3 layers),
+   * its neck rib is doubled; rib cuffs / waistbands are a doubled rib.
+   */
+  _fabric() {
+    const d = this.garment.data, f = d.fabric ?? {}, gsm = f.gsm ?? 160;
+    this.thickCm = f.thicknessMm ? f.thicknessMm / 10 : (gsm >= 300 ? 0.0007 : 0.00042) * gsm;
+    const rib = Boolean(f.rib);
+    const rw = rib ? (typeof f.rib.width === 'object' ? Math.max(...Object.values(f.rib.width).filter((v) => typeof v === 'number' && v > 0)) : f.rib.width ?? 5) : 2;
+    this.shell.gLayers.value.set(rib ? 1 : 1.5, rib ? 1 : 2, rib ? 1 : 2, rw);
   }
 
   /** New topology (a new job): { n, triangles, rep, fields }; body = the body SkinnedMesh. */
@@ -133,24 +172,49 @@ export class ClothMesh {
     const n = top.n;
     this.n = n;
     this.rep = top.rep;
+    // every vertex twice: i = outer face, n + i = inner face (same data; the shader moves them apart)
+    const twice = (src, size) => { const a = new src.constructor(2 * size * n); a.set(src); a.copyWithin(size * n, 0, size * n); return a; };
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * n), 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(3 * n), 3));
-    geo.setAttribute('gEdge', new THREE.BufferAttribute(Float32Array.from(top.fields), 4));
-    geo.setAttribute('gFit', new THREE.BufferAttribute(new Float32Array(n), 1));
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * n), 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(6 * n), 3));
+    geo.setAttribute('gEdge', new THREE.BufferAttribute(twice(Float32Array.from(top.fields), 4), 4));
+    geo.setAttribute('gFit', new THREE.BufferAttribute(new Float32Array(2 * n), 1));
+    const side = new Float32Array(2 * n);
+    side.fill(1, 0, n); side.fill(-1, n);
+    geo.setAttribute('gSide', new THREE.BufferAttribute(side, 1));
+    this._fabric();
     // piece code + flat pattern coordinates (zip, patch, rib direction)
     const uv = new Float32Array(3 * n), order = top.pieceOrder ?? [];
     const code = order.map((id) => (id === 'front' ? 1 : id === 'sleeveL' ? 2 : id.startsWith('hood') ? 3 : 0));
     for (let i = 0; i < n; i++) { uv[3 * i] = code[top.vertexPiece?.[i]] ?? 0; uv[3 * i + 1] = top.uv?.[2 * i] ?? 0; uv[3 * i + 2] = top.uv?.[2 * i + 1] ?? 0; }
-    geo.setAttribute('gUV', new THREE.BufferAttribute(uv, 3));
-    const si = new Uint16Array(4 * n), sw = new Float32Array(4 * n);
+    geo.setAttribute('gUV', new THREE.BufferAttribute(twice(uv, 3), 3));
+    const si = new Uint16Array(8 * n), sw = new Float32Array(8 * n);
     const hips = Math.max(0, body.skeleton.bones.findIndex((b) => b.name === 'Hips'));
-    for (let i = 0; i < n; i++) { si[4 * i] = hips; sw[4 * i] = 1; }
+    for (let i = 0; i < 2 * n; i++) { si[4 * i] = hips; sw[4 * i] = 1; }
     geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
     geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
-    geo.setAttribute('jiggleW', new THREE.BufferAttribute(new Float32Array(4 * n), 4));
-    geo.setAttribute('jiggleArm', new THREE.BufferAttribute(new Float32Array(n), 1));
-    geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(top.triangles), 1));
+    geo.setAttribute('jiggleW', new THREE.BufferAttribute(new Float32Array(8 * n), 4));
+    geo.setAttribute('jiggleArm', new THREE.BufferAttribute(new Float32Array(2 * n), 1));
+    // outer triangles, inner triangles (reversed), and a rim over every free edge: an edge used by one
+    // triangle only once the sewn seams are welded (rep)
+    const T = top.triangles, rep = top.rep, idx = [], count = new Map(), first = new Map();
+    for (let t = 0; t < T.length; t += 3) {
+      idx.push(T[t], T[t + 1], T[t + 2]);
+      for (let q = 0; q < 3; q++) {
+        const a = T[t + q], b = T[t + ((q + 1) % 3)], ra = rep[a], rb = rep[b];
+        const key = ra < rb ? ra * 1048576 + rb : rb * 1048576 + ra;
+        count.set(key, (count.get(key) ?? 0) + 1);
+        if (!first.has(key)) first.set(key, [a, b]);
+      }
+    }
+    for (let t = 0; t < T.length; t += 3) idx.push(n + T[t], n + T[t + 2], n + T[t + 1]);
+    for (const [key, c] of count) {
+      if (c !== 1) continue;
+      const [a, b] = first.get(key);
+      idx.push(a, n + a, b, b, n + a, n + b);
+    }
+    this.tris = Uint32Array.from(T);
+    geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(idx), 1));
     const old = this.mesh;
     const m = new THREE.SkinnedMesh(geo, this.material);
     m.name = 'StitchedShirt';
@@ -172,7 +236,8 @@ export class ClothMesh {
     this.k = k;
     const geo = this.mesh.geometry, P = geo.attributes.position.array, N = geo.attributes.normal.array, n = this.n;
     for (let i = 0; i < 3 * n; i++) P[i] = x[i] / k;
-    const T = geo.index.array, rep = this.rep;
+    this.shell.gThick.value = this.thickCm / k;
+    const T = this.tris, rep = this.rep;
     N.fill(0);
     for (let t = 0; t < T.length; t += 3) {
       const a = 3 * T[t], b = 3 * T[t + 1], c = 3 * T[t + 2];
@@ -187,6 +252,7 @@ export class ClothMesh {
       if (rep[i] === i) { N[r] /= l; N[r + 1] /= l; N[r + 2] /= l; }
     }
     for (let i = 0; i < n; i++) if (rep[i] !== i) { const r = 3 * rep[i]; N[3 * i] = N[r]; N[3 * i + 1] = N[r + 1]; N[3 * i + 2] = N[r + 2]; }
+    P.copyWithin(3 * n, 0, 3 * n); N.copyWithin(3 * n, 0, 3 * n); // the inner face
     geo.attributes.position.needsUpdate = true;
     geo.attributes.normal.needsUpdate = true;
     geo.computeBoundingSphere();
@@ -203,8 +269,11 @@ export class ClothMesh {
     const sk = clothSkin(bind, tris, this.rep, { SI: bg.attributes.skinIndex.array, SW: bg.attributes.skinWeight.array,
       JW: bg.attributes.jiggleW?.array, JA: bg.attributes.jiggleArm?.array, names: this.body.skeleton.bones.map((b) => b.name) }, BIND.thighKeep);
     const g = this.mesh.geometry;
-    g.attributes.skinIndex.array.set(sk.SI); g.attributes.skinWeight.array.set(sk.SW);
-    g.attributes.jiggleW.array.set(sk.JW); g.attributes.jiggleArm.array.set(sk.JA);
+    const n = this.n;
+    for (const [name, src, size] of [['skinIndex', sk.SI, 4], ['skinWeight', sk.SW, 4], ['jiggleW', sk.JW, 4], ['jiggleArm', sk.JA, 1]]) {
+      const a = g.attributes[name].array;
+      a.set(src); a.copyWithin(size * n, 0, size * n);
+    }
     for (const a of ['skinIndex', 'skinWeight', 'jiggleW', 'jiggleArm']) g.attributes[a].needsUpdate = true;
     this.skin = { SI: sk.SI, SW: sk.SW };
     return this.skin;
@@ -219,6 +288,7 @@ export class ClothMesh {
       // stretched (warm): -1 at 6 %, -2 at 10 % fabric stretch; relaxed (neutral); slack (cool): off the body
       F[i] = e > 0.03 ? -Math.min(2, (e - 0.03) / 0.035) : Math.min(2, Math.max(0, (clear[i] - 0.8) / 2.5));
     }
+    F.copyWithin(this.n, 0, this.n);
     this.mesh.geometry.attributes.gFit.needsUpdate = true;
   }
 

@@ -6,6 +6,7 @@ import { Animator, ANIM_FILE, CLIP_NAMES, clipType } from './animation.js';
 import { clearanceAngles, CLEARANCE, ArmFit, ARM_FIT } from './clearance.js';
 import { Jiggle } from './jiggle.js';
 import { Skin, SKIN_TONES } from './skin.js';
+import { PoseDelay } from './poseDelay.js';
 import { Garment } from './garment.js';
 import { createClothing } from './garmentUi.js';
 import { createCart } from './cartUi.js';
@@ -70,6 +71,7 @@ function fitArms() {
   animator.setBody(mannequin.head('Hips'), { arm, leg: animator.angles.leg });
 }
 const jiggle = new Jiggle(); // soft-tissue secondary motion (jiggle.js)
+const poseDelay = new PoseDelay(); // body drawn as late as the live cloth
 const skin = new Skin();     // skin colour + painted undergarment (skin.js)
 try { const t = localStorage.getItem('mycloset.skin'); if (t) skin.setTone(t); } catch { /* private mode */ }
 let garment = null;    // WP17 true-to-size T-shirt (garment.js); null if its data failed to load
@@ -242,7 +244,7 @@ const panel = createPanel({ panel: panelEl, viewport }, {
   onReset: () => { resetInputs(); update(); frame(state.heightCm / 100); },
   onClip: (id) => {
     if (flow.draping) { flow.resumeClip = id; showAnim(); return; } // queued: plays when the shirt is shown
-    if (!animator?.playing) { jiggle.skip(); stitched?.live.teleport(); }
+    if (!animator?.playing) { jiggle.skip(); stitched?.live.teleport(); poseDelay.reset(); }
     animator?.select(id); syncAnim();
   },
   onPlay: () => { animator?.setPlaying(!animator.playing); syncAnim(); },
@@ -507,21 +509,27 @@ async function main() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) stitched?.live.teleport(); });
   /** One frame of the app (also driven by QA at a fixed dt, see cloth/liveQa.js play()). */
   const tick = (dt) => {
+    dt *= stitched?.rate ?? 1; // slower when the cloth simulation cannot keep up (physics stays consistent)
     refreshGarment();
     stitched?.update();
     fitArms();
     animator?.update(dt);
     if (mannequin.mesh) {
       mannequin.root.updateMatrixWorld(true);
+      // the newest pose goes to the cloth simulation; the body is drawn as late as the cloth (poseDelay.js)
+      const want = stitched?.capture(dt) ?? 0;
+      if (poseDelay.bones !== mannequin.mesh.skeleton.bones) poseDelay.attach(mannequin.mesh.skeleton.bones);
+      const lag = poseDelay.step(dt, want, Boolean(stitched?.live.qa)); // QA poses body and cloth together: no delay
+      if (lag > 0) mannequin.root.updateMatrixWorld(true);
       jiggle.update(dt);
-      stitched?.frame(dt);
+      stitched?.frame(dt, lag);
     }
   };
   let qaDriving = false;
   renderer.setAnimationLoop((now) => {
     const raw = Math.max(0, (now - last) / 1000);
     const dt = Math.min(0.1, raw);
-    if (raw > 0.25) stitched?.live.teleport();
+    if (raw > 0.25) { stitched?.live.teleport(); poseDelay.reset(); }
     last = now;
     if (!qaDriving) tick(dt);
     if (stitched && (stitched.pending && flow.stage === 'shop') !== Boolean(flow.veil)) syncVeil(); // e.g. the post-drape hold ended
@@ -545,7 +553,7 @@ async function main() {
     garment: garmentQa(),
     stitched: stitched ? stitchedQa(liveQa({ stitched, animator, mannequin, jiggle, render: () => renderer.render(scene, camera), tick, drive: (on) => { qaDriving = on; } })) : { available: false },
     get pattern() { return patternView ? patternQa(patternView, (id) => { garment.setSize(id); clothing.update(garment.report()); }) : { available: false }; },
-    anim: createQa({ animator, mannequin, jiggle, armFit, clearance: CLEARANCE, armFitConfig: ARM_FIT, onSeek: () => stitched?.live.teleport(),
+    anim: createQa({ animator, mannequin, jiggle, armFit, clearance: CLEARANCE, armFitConfig: ARM_FIT, onSeek: () => { stitched?.live.teleport(); poseDelay.reset(); },
       render: () => renderer.render(scene, camera),
       sync: () => { syncAnim(); panel.setSoft(jiggle.enabled); },
       refresh: () => { update({ reestimate: false }); syncAnim(); } }),

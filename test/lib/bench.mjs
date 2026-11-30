@@ -141,23 +141,45 @@ for (const [clip, secs] of SEQ) {
   P.select(clip);
   const edge = [], deep = [], rel = [], hemS = [], over = [], inside = [];
   const tr = { n: [], worst: [], reg: {} };
+  // LAG=1: what the page shows vs the simulation. The page draws rest-space frame u(T - d) on the pose of T
+  // (liveClient.js): error = | skin_T(u(T - d)) - x(T) | per particle, for d = 1, 3, 5 frames.
+  const lag = { hist: [], e: { 1: [], 3: [], 5: [] }, hemE: { 1: [], 3: [], 5: [] } };
   const trips0 = sim.trips;
   // RT=<ms>: real-time emulation. One pose message in flight (liveClient.js): a simulated frame costs RT
   // ms, the page shows 60 frames per second; the next pose is taken when the worker has answered.
   const RT = Number(process.env.RT ?? 0) / 1000;
-  let fr = 0, busyUntil = 0, tl = 0;
+  let fr = 0, busyUntil = 0, tl = 0, rate = 1; const rates = [];
   for (let f = 0; f < 60 * secs; f++) {
     if (RT) {
-      tl += 1 / 60; fr += 1 / 60;
+      // (with the page's rate control: the scene's time step is scaled down while the simulation is behind)
+      const back = fr + Math.max(0, busyUntil - tl);
+      if (back > 0.15) rate = Math.max(0.25, rate - 1 / 60); else if (back < 0.08) rate = Math.min(1, rate + 0.3 / 60);
+      rates.push(rate);
+      tl += 1 / 60; fr += rate / 60;
       if (tl < busyUntil) continue; // the worker is still simulating: this display frame sends nothing
       T += fr; P.step(fr, B); fr = 0;
-      const st = sim.pose(T, B);
-      busyUntil = tl + st * RT;
+      const fb = sim.frames, rb = sim.resets, Tb = sim.T;
+      sim.pose(T, B);
+      if (process.env.RTLOG && f < 400) (globalThis.rtlog ??= []).push(`${clip[0]}${f}:${((T - Tb) * 60).toFixed(1)}f->${sim.frames - fb}${sim.resets !== rb ? 'R' : ''} hem${sim.stats().hemMax.toFixed(0)}`);
+      busyUntil = tl + (sim.frames - fb) * RT;
+    } else if (process.env.EVERY) { // EVERY=n: the page shows 60 / n frames per second (one pose every n-th 1/60 s)
+      const n = Number(process.env.EVERY); if (f % n) continue; T += n / 60; P.step(n / 60, B); sim.pose(T, B);
     } else { T += 1 / 60; P.step(1 / 60, B); sim.pose(T, B); }
     frames++;
     if (f < 60) continue; // cross-fade
     const s = sim.stats();
     if (process.env.TRUTH && f % 4 === 0) truthCheck(tr);
+    if (process.env.LAG) {
+      const u = sim.localize(new Float32Array(3 * sim.n)); lag.hist.push(u); if (lag.hist.length > 6) lag.hist.shift();
+      const SI = skin.SI, SW = skin.SW, x = sim.c.x;
+      for (const d of [1, 3, 5]) { const old = lag.hist[lag.hist.length - 1 - d]; if (!old) continue; let mx = 0, hm = 0;
+        const one = (i) => { let a = 0, bb = 0, c = 0; const px = old[3 * i], py = old[3 * i + 1], pz = old[3 * i + 2];
+          for (let q = 0; q < 4; q++) { const w = SW[4 * i + q]; if (!(w > 0)) continue; const o = 12 * SI[4 * i + q]; a += w * (B[o] * px + B[o + 1] * py + B[o + 2] * pz + B[o + 3]); bb += w * (B[o + 4] * px + B[o + 5] * py + B[o + 6] * pz + B[o + 7]); c += w * (B[o + 8] * px + B[o + 9] * py + B[o + 10] * pz + B[o + 11]); }
+          return Math.hypot(a - x[3 * i], bb - x[3 * i + 1], c - x[3 * i + 2]); };
+        for (let i = 0; i < sim.n; i++) { const e = one(i); if (e > mx) mx = e; }
+        for (const i of hem) { const e = one(i); if (e > hm) hm = e; }
+        lag.e[d].push(mx); lag.hemE[d].push(hm); }
+    }
     if (process.env.DBG && clip === 'armRaise') {
       if (coll.dbg === undefined) { const t = process.env.DBG.split(',').map(Number); let bd = 1e9; for (let i = 0; i < sim.n; i++) { const d = Math.hypot(x0[3 * i] - t[0], x0[3 * i + 1] - t[1], x0[3 * i + 2] - t[2]); if (d < bd) { bd = d; coll.dbg = i; } } coll.log = []; }
       const i = coll.dbg, c = sim.c, r = Math.hypot(c.v[3 * i] - sim.vs[3 * i], c.v[3 * i + 1] - sim.vs[3 * i + 1], c.v[3 * i + 2] - sim.vs[3 * i + 2]);
@@ -197,6 +219,8 @@ for (const [clip, secs] of SEQ) {
     if (process.env.TRACE === clip) trace(f);
     edge.push(1 + s.maxEdgeStretch); deep.push(s.maxPenetrationCm); rel.push(s.maxRelSpeed); hemS.push(s.hemMax); over.push(s.edgesOver); inside.push(s.inside);
   }
+  if (RT) console.log(`${clip.padEnd(9)} scene speed (rate) ${st(rates)}`);
+  if (process.env.LAG) console.log(`${clip.padEnd(9)} DISPLAY ERROR cm (worst particle; median / p95 / max): 1 frame late ${st(lag.e[1])} | 3 frames ${st(lag.e[3])} | 5 frames ${st(lag.e[5])}   hem only: 1 fr ${st(lag.hemE[1])} | 3 fr ${st(lag.hemE[3])} | 5 fr ${st(lag.hemE[5])}`);
   if (process.env.TRUTH) console.log(`${clip.padEnd(9)} UNDER THE SKIN (> 0.3 cm, posed mesh): particles ${st(tr.n)}  deepest cm ${st(tr.worst)}  where ${JSON.stringify(Object.fromEntries(Object.entries(tr.reg).map(([k, v]) => [k, +(v / tr.n.length).toFixed(1)])))}`);
   console.log(`${clip.padEnd(9)} edge x ${st(edge)}  deep cm ${st(deep)}  fastest cm/s ${st(rel)}  hem cm ${st(hemS)}  edges>x2 ${st(over)}  inside ${st(inside)}  trips ${sim.trips - trips0}`);
 }
@@ -222,3 +246,5 @@ if (process.env.RING) {
     if (f % 12 === 0) { const s = sim.stats(); console.log(`  t ${(f / 60).toFixed(1)}  hem max ${s.hemMax.toFixed(2)} cm  mean (${s.hemMean.map((v) => v.toFixed(2)).join(', ')})  mean speed ${s.meanRelSpeed.toFixed(2)}  fastest ${s.maxRelSpeed.toFixed(0)} cm/s${s.asleep ? '  asleep' : ''}`); }
   }
 }
+
+if (process.env.RTLOG) console.log(globalThis.rtlog.filter((x, i) => i % Number(process.env.RTLOG) === 0).join(' '));

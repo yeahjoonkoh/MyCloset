@@ -18,8 +18,8 @@ import { makeSelfCollision } from './selfcollide.js';
 export const LIVE = {
   fps: 60, substeps: 12, ladder: [12, 10], budgetMs: 9, // ladder floor 10: at 8 / 6 substeps long sleeves tore in fast arm motion (dance -> arm raise: x2.8 / x5.4); a slow machine drops time (maxCatchUp) instead
   selfEvery: 3,         // substeps between self-collision passes
-  maxCatchUp: 3,        // frames simulated per pose message at most
-  maxStretch: 2,        // ... each up to this many x 1/fps long when behind (longer substeps; 3 x is near the stability limit of the explicit bending)
+  maxCatchUp: 8,        // frames simulated per pose message at most
+  maxStretch: 2,        // ... each up to this many x 1/fps long when further behind (longer substeps; 3 x is near the stability limit of the explicit bending)
   discoverEvery: 8,     // substeps between collider discoveries
   damping: 1.5,         // 1/s, relative to the body
   air: 0.15,            // 1/s, absolute
@@ -39,6 +39,7 @@ export const LIVE = {
   // pass x1.6 for a frame (tight sizes, dance); they recover by themselves and must not trip it
   wd: { grace: 20, stretch: 2, stretchCount: 60, blowup: 8, deepCm: 2.5, deepCount: 25, speed: 600, window: 8, maxTrips: 3 },
 };
+const HIST = 32; // poses kept (see LiveSim.H)
 const LEGS = { LeftUpLeg: 'Hips', RightUpLeg: 'Hips', LeftLeg: 'Hips', RightLeg: 'Hips' };
 
 export class LiveSim {
@@ -97,6 +98,13 @@ export class LiveSim {
     this.car.finalize();
     this.PA = new Float64Array(12 * nb); this.PB = new Float64Array(12 * nb); this.Pc = new Float64Array(12 * nb);
     this.TA = 0; this.TB = 0; this.T = 0;
+    // pose history (time, pose) of the last HIST messages: the simulation may run several messages
+    // behind the newest pose (after the dressing, a hitch, on a slow display), and every substep takes
+    // the body pose of ITS OWN time. With only the last two poses, a frame that lay before them was
+    // simulated on the older one, clamped: the body jumped ahead at the start of every frame and
+    // stood still for the rest of it, which threw the cloth about (hem swing in the run 14 -> 36-60 cm
+    // whenever the simulation was one message behind).
+    this.H = []; this.Hpool = [];
     this.started = false;
     this.p = new Float64Array(3 * n); this.vs = new Float64Array(3 * n);
     this.M = new Float64Array(24);
@@ -176,33 +184,62 @@ export class LiveSim {
       if (!this.started) this._dress(B, P.dressFrames); else { this.resets++; this._blend(B, P.blendFrames); }
       this.TA = this.TB = this.T = T;
       this.started = true;
+      this._hist(T, B, true);
       return 0;
     }
     this.PA.set(this.PB); this.TA = this.TB;
     this.PB.set(B); this.TB = T;
+    this._hist(T, B);
     if (this.asleep && this._still()) { this.T = T; return 0; }
     this.asleep = false;
-    // Behind (a frame costs more than a displayed frame: thick fabric, a slow or busy machine): at
-    // most maxCatchUp frames are simulated per pose message, and they cover ALL the time since the
-    // last one, as longer frames (up to maxStretch x 1/fps: real time is kept, the substeps get
-    // longer). Beyond that the cloth gets less time than the body (it runs slow), but the body still
-    // moves through its whole motion in those frames. Skipping the time instead made the body jump
-    // under the cloth at every message: the cloth was flung (hem swing in the run 14 -> 33-52 cm
-    // at 20 ms per frame) and jolted.
+    // Behind (the worker was busy: dressing, a slow frame, thick fabric, a slow machine). Never skip
+    // time under the cloth (the body jumps: jolts) and never squeeze the body's motion into less
+    // cloth time (2026-12-01, one night: after the ~0.3 s the dressing takes, 20 frames of the run
+    // were swept in 3, the shirt was flung up to the chest and stayed there).
+    // - up to maxCatchUp frames: all of them, at the normal step (the simulation is about twice as
+    //   fast as real time, so the backlog is gone within a few messages);
+    // - up to maxStretch x that: the same number of frames, each longer (real time kept);
+    // - further behind: the body is taken to the new pose through the short blend used for seeks.
+    // A machine that cannot keep up at all is handled on the page: the animation itself runs
+    // slower (liveClient.js rate), so this stays the exception.
     const elapsed = T - this.T;
     let steps = 0;
     const t0 = now();
-    if (elapsed > P.maxCatchUp * dtF + 1e-9) {
-      const span = elapsed / P.maxCatchUp, len = Math.min(span, P.maxStretch * dtF);
-      for (let k = 0; k < P.maxCatchUp; k++) { this._frame(len, span); steps++; }
-      this.T = T;
-      this.slowed = span > len ? span / len : 1;
-    } else {
+    if (elapsed <= P.maxCatchUp * dtF + 1e-9) {
       while (this.T + dtF <= T + 1e-9) { this._frame(dtF); steps++; }
-      this.slowed = 1;
+    } else if (elapsed <= P.maxCatchUp * P.maxStretch * dtF) {
+      const len = elapsed / P.maxCatchUp;
+      for (let k = 0; k < P.maxCatchUp; k++) { this._frame(len); steps++; }
+      this.T = T;
+    } else {
+      this.resets++;
+      this._blend(B, Math.min(2 * P.blendFrames, Math.max(P.blendFrames, Math.ceil(elapsed / dtF)))); // from the last simulated pose, in about the time that passed
+      this.TA = this.TB = this.T = T;
+      this._hist(T, B, true);
+      return 0;
     }
     if (steps) this._account(now() - t0, steps);
     return steps;
+  }
+
+  /** Record pose B at time T (clear: forget the older ones, the body was moved there by a blend). */
+  _hist(T, B, clear = false) {
+    const H = this.H;
+    if (clear) { this.Hpool.push(...H.map((h) => h.P)); H.length = 0; }
+    while (H.length >= HIST) this.Hpool.push(H.shift().P);
+    const P = this.Hpool.pop() ?? new Float64Array(B.length);
+    P.set(B);
+    H.push({ T, P });
+  }
+
+  /** Body pose at time t from the history (linear between the two recorded poses around t) into Pc. */
+  _poseAt(t) {
+    const H = this.H;
+    let k = H.length - 1;
+    while (k > 0 && H[k - 1].T >= t) k--;
+    const b = H[k], a = H[Math.max(0, k - 1)];
+    const u = b.T > a.T ? Math.min(1, Math.max(0, (t - a.T) / (b.T - a.T))) : 1;
+    lerpPose(a.P, b.P, u, this.Pc);
   }
 
   /**
@@ -220,19 +257,20 @@ export class LiveSim {
 
   _still() { for (let i = 0; i < this.PA.length; i++) if (Math.abs(this.PA[i] - this.PB[i]) > 1e-5) return false; return true; }
 
-  /** One frame: dtF s of cloth dynamics while the body moves through `span` s of its motion (default the same). */
-  _frame(dtF, span = dtF) {
+  _frame(dtF) {
     const S = this.substeps, dt = dtF / S, P = this.P;
     for (let s = 0; s < S; s++) {
-      const t = this.T + ((s + 1) / S) * span;
-      const a = this.TB > this.TA ? Math.min(1, Math.max(0, (t - this.TA) / (this.TB - this.TA))) : 1;
-      lerpPose(this.PA, this.PB, a, this.Pc);
+      const t = this.T + ((s + 1) / S) * dtF;
+      if (this.blending || this.H.length < 2) {
+        const a = this.TB > this.TA ? Math.min(1, Math.max(0, (t - this.TA) / (this.TB - this.TA))) : 1;
+        lerpPose(this.PA, this.PB, a, this.Pc);
+      } else this._poseAt(t);
       this.coll.setPose(this.Pc);
       this.car.update(this.Pc);
       if (s % P.discoverEvery === 0) this.coll.discover(this.c.x, this.c.w);
       this._substep(dt);
     }
-    this.T += span;
+    this.T += dtF;
     this.frames++;
     if (this.inject === 'nan') { this.c.x[3 * (this.n >> 1) + 1] = NaN; this.inject = null; } // QA: watchdog test
     syncWelded(this.c);
@@ -334,7 +372,7 @@ export class LiveSim {
     this._hemStats();
     return { simMs: st.ms, simMsEma: st.msEma, substeps: this.substeps, steps: st.steps, maxPenetrationCm: Math.max(0, -st.minD), minDistCm: st.minD,
       inside: st.inside, deep: st.deep, maxEdgeStretch: st.maxEdge - 1, maxEdgeAt: this.edgeAt, edgesOver: st.over, maxRelSpeed: st.maxRel, meanRelSpeed: this._relMean ?? 0, trips: this.trips, lastTrip: this.lastTrip,
-      failed: this.failed, asleep: this.asleep, slowed: this.slowed ?? 1, frames: this.frames, T: this.T, hemMean: Array.from(this.hemMean), hemMax: this.hemMax };
+      failed: this.failed, asleep: this.asleep, frames: this.frames, T: this.T, hemMean: Array.from(this.hemMean), hemMax: this.hemMax };
   }
 }
 

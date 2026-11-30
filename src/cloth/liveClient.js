@@ -62,6 +62,7 @@ export class LiveClient {
       skin: { index: Uint16Array.from(g.skinIndex.array), weight: Float32Array.from(g.skinWeight.array) }, opt });
     this.active = true; this.ready = false; this.inflight = false; this.tele = true;
     this.delay = DELAY; this.age = 0; this.gap = 1 / 60; this.lastT = -Infinity;
+    this.rate = 1; this.simT = -Infinity;
   }
 
   stop() {
@@ -85,11 +86,12 @@ export class LiveClient {
     }
   }
 
-  _send() {
+  /** captured: send the pose taken by capture() (the frame loop); else the body's bones as they are now (QA). */
+  _send(captured = false) {
     const B = this.pool.pop();
     if (!B) return false;
-    this._bones(B);
-    const msg = { type: 'pose', job: this.job, T: this.T, B, teleport: this.tele, recycle: this.recycle };
+    if (captured && this.cap) B.set(this.cap); else this._bones(B);
+    const msg = { type: 'pose', job: this.job, T: captured && this.cap ? this.capT : this.T, B, teleport: this.tele, recycle: this.recycle };
     const tr = [B.buffer];
     if (this.recycle) tr.push(this.recycle.buffer);
     this.recycle = null;
@@ -99,16 +101,38 @@ export class LiveClient {
     return true;
   }
 
-  /** Every displayed frame, after the body pose (matrixWorld) is up to date. dt in s. */
-  frame(dt) {
-    if (!this.active || !this.ready) return;
+  /**
+   * Every displayed frame, right after the animator has posed the body (matrixWorld up to date) and
+   * BEFORE the body is put back to its delayed pose (poseDelay.js): the newest pose is taken for the
+   * simulation. Returns the delay (s) the cloth is shown with, i.e. how late the body must be drawn
+   * so that the two belong to the same moment; 0 when nothing is simulated.
+   */
+  capture(dt) {
+    if (!this.active || !this.ready) return 0;
     this.T += dt;
-    if (this.qa) return;
-    if (!this.inflight) this._send(); else this.pending = true;
-    // slew towards the wanted delay (no jump in what is shown): at most 10 % of real time
+    if (this.qa) { this.rate = 1; return 0; } // QA steps pose and cloth together (step())
+    // A machine (or fabric) on which the simulation cannot keep up with real time: the whole scene
+    // plays slower (the page scales its time step by `rate`), so body and cloth stay physically
+    // consistent; the worker never has to skip or squeeze time. Backlog = how far the simulation is
+    // behind the newest pose.
+    const back = this.T - this.simT;
+    if (Number.isFinite(back)) {
+      if (back > Math.max(0.15, 5 * dt)) this.rate = Math.max(0.25, this.rate - dt);
+      else if (back < Math.max(0.08, 3 * dt)) this.rate = Math.min(1, this.rate + 0.3 * dt);
+    }
+    if (!this.cap || this.cap.length !== 12 * this.nb) this.cap = new Float32Array(12 * this.nb);
+    this._bones(this.cap);
+    this.capT = this.T;
     const want = Math.min(DELAY_MAX, Math.max(DELAY, this.age + this.gap + 1 / 120));
     this.delay += Math.max(-0.1 * dt, Math.min(0.1 * dt, want - this.delay));
-    this._display(this.T - this.delay);
+    return this.delay;
+  }
+
+  /** Every displayed frame, after capture() and after the body has its shown (delayed) pose: `lag` s late. */
+  frame(dt, lag = this.delay) {
+    if (!this.active || !this.ready || this.qa) return;
+    if (!this.inflight) this._send(true); else this.pending = true;
+    this._display(this.T - lag);
   }
 
   _display(Tr) {
@@ -146,6 +170,7 @@ export class LiveClient {
     this.pool.push(m.B);
     this.inflight = false;
     if (m.job !== this.job || !this.active) return true;
+    if (m.stats) this.simT = m.T;
     if (m.u) {
       // newest frame into the ring (oldest slot out)
       let old = this.ring[0];
@@ -166,7 +191,7 @@ export class LiveClient {
       if (m.stats.failed) { this.stop(); this.h.onFail?.(`watchdog: ${m.stats.lastTrip}`); }
     }
     if (this.waiter) { const w = this.waiter; this.waiter = null; w(m.stats); }
-    else if (this.active && !this.qa && this.pending) { this.pending = false; this._send(); }
+    else if (this.active && !this.qa && this.pending) { this.pending = false; this._send(true); }
     return true;
   }
 

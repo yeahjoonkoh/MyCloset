@@ -1403,3 +1403,43 @@ disk is 98 % full and iCloud offloaded the project files again and again mid-run
   motion is coupled to the cloth only in the render). The cover mask itself (skin under cloth not
   drawn) predates this work and is still on. Real-time behaviour was emulated, not seen: the preview
   pane runs at ~1 frame per second.
+
+## 19. 2026-12-01, second round (user: "1. make the undergarments look more real, right now it looks like bodypaint (bra should have straps, underwear should have bands and seams for both genders); 2. removing nipples were not smoothened, fix; 3. hand still clips out the clothes, clothes doesn't feel thick enough, hem while walking / running is not following physics")
+
+- **3, hem and hands: the cloth was drawn in the wrong place (display latency).** The page drew the
+  cloth frame of 50-110 ms ago on the CURRENT body pose. Measured (bench `LAG=1`, error =
+  |skin_T(u(T - d)) - x(T)|): hem 3-5 cm off in the walk, 7-11 cm in the run at 3-5 frames. Fix
+  (`src/poseDelay.js`): the animator's newest pose goes to the simulation at once
+  (`LiveClient.capture`), and the body is drawn with the pose of `delay` seconds ago, the moment the
+  shown cloth frame belongs to. Clip switches reach the screen that much later (< 0.12 s). QA
+  stepping bypasses it.
+- **3, the shirt flung up to the chest in real time: two bugs, one of them mine from the night.**
+  The pane ran unthrottled for once and showed the tee riding up to the chest in the run (hem 30-55
+  cm) within a second, never reproduced by the fixed-step QA. (a) `LiveSim` kept only the last two
+  poses: whenever it ran more than one message behind (always after the ~0.3 s dressing, after any
+  hitch), each frame was simulated on a clamped pose: the body jumped at the start of every frame.
+  Now a 32-pose history, every substep takes the pose of its own time (`_hist`, `_poseAt`). (b) My
+  catch-up of the night swept the missed body motion through fewer cloth frames (20 frames of the run
+  in 3): removed. Now: up to 8 frames per message at the normal step; up to 2 x that as longer
+  frames; further behind, the seek blend. A machine that cannot keep up: the page plays the scene
+  slower (`LiveClient.rate`, `tick` scales dt; shown in the status line), physics stays consistent.
+  After, real loop at 61 fps: run hem 11-15, dance 5-9, walk 4-7 cm; emulations at 8 / 20 / 28 ms per
+  frame and at 30 fps agree (run 13-15); hoodie at 25 ms per frame plays at 0.5-0.8 speed, stable.
+- **3, thickness (`cloth/clothMesh.js`).** The cloth is drawn as a closed shell: outer and inner face
+  half a thickness off the simulated mid-surface, a rim over every free edge (edges used once after
+  welding). Thickness from the fabric: `fabric.thicknessMm`, else 0.42 mm per 100 g/m2 (jersey: tee
+  0.67 mm) / 0.7 mm per 100 g/m2 from 300 g/m2 (fleece: hoodie 2.7 mm); folded tee hems 3 layers,
+  neck rib 2.5, rib cuffs / waistbands doubled.
+- **2, chest (`build_bodies.py nipple_cap`).** The membrane fill left a pointed nub (dense face fan at
+  the apex). Now a quadratic cap fitted to the ring 3.0-5.8 cm around the nipple replaces the surface
+  inside it (C2 blend), on the finished Basis AND every finished key shape. Breast Basis 15.0 cm.
+  Checked at breast 9 / default / 26: rounded domes, no nub.
+- **1, undergarments (`src/skin.js`, shader v2).** Bra: plunge cups, underband, back wings with a
+  hook closure, shoulder straps, cup / gore / side seams. Briefs: waistband, high-cut legs with
+  elastic binding, gusset and side seams. Male boxer briefs: woven waistband with two stripes, pouch,
+  fly, side and centre-back seams, twin-stitched leg hems. Common: knit grain, ribbed elastic,
+  running stitches, a lit edge and a contact shadow on the skin outside every edge, matt fabric.
+- All 8 test suites pass, `check_glb.py` passes, production build OK.
+- **Open.** Hands: not separately fixed; the display fix removes the case where the hand passed
+  through cloth that had already moved, a finger can still cut between 2 cm cloth particles. Heavy
+  bodies at the armpit, crumpled triangles at the armpit rim, cover mask still on (unchanged).

@@ -155,7 +155,7 @@ BREAST = {"mag": (0.02, 0.30),       # cup-target magnitude / its 99th pct -> re
           "min": {"da": -0.007, "db": -0.003, "Rm": 0.06, "Rl": 0.06, "Ru": 0.08, "Rd": 0.06, "P": 0.006,
                   "n_up": 1.6, "n_low": 1.2, "m_up": 2.0, "m_low": 2.0, "low": (0.15, -0.75), "tilt": 0.0,
                   "sag": 0.0, "drape": 0.0, "keep_basis": False}}
-BREAST_RANGE = (8.0, 13.1, 28.0)     # min / Basis (measured; 15.3 before the nipple step of 2026-12-01 closed the apex as a dome) / max, cm
+BREAST_RANGE = (8.0, 15.0, 28.0)     # min / Basis (measured; 15.3 before the nipple cap of 2026-12-01) / max, cm
 RANGES["female"]["breast"] = BREAST_RANGE
 RANGES["female"]["chest"] = (74, 95, 125)   # WP12: was 135 (a ribcage cannot plausibly reach it, see blender/README.md)
 MACRO_SMOOTH = 80   # diffusion iterations applied to masked macro displacement fields
@@ -856,47 +856,45 @@ class SealOp:
 
 
 # =========================================================================== nipples (2026-12-01)
-NIPPLE = {"r": 0.055,           # m on the scaled Basis: the surface within this distance of each nipple is refilled
-          "round": (0.055, 0.075),  # ... then blended with its Laplacian-smoothed self: full within the first distance, fading out at the second
-          "iters": 6}            # Laplacian steps of that blend (takes the rim of the fill out)
+NIPPLE = {"fit": (0.030, 0.058),   # m: the cap is fitted to the surface between these distances from the nipple (the dome's flank)
+          "full": 0.55}            # the fitted cap fully replaces the surface within full x fit[0], fading out (C2) at fit[0]
 
 
-class NippleOp:
-    """Female mannequin chest without nipple / areola relief (user request 2026-12-01).
+def nipple_cap(body, Vs):
+    """Female mannequin chest without nipple / areola (user request 2026-12-01, redone the same day).
 
-    1. The body vertices within NIPPLE["r"] of each nipple vertex are replaced by the bi-harmonic fill of
-       their surroundings (a thin-plate cap: no nipple, no areola edge). MakeHuman's breast runs up to the
-       nipple as a cone over the last ~2.5 cm (and the mesh is dense there, so Laplacian smoothing barely
-       moves it): the fill starts at 4.5 cm, on the dome's flank, and so closes it as a rounded dome
-       (a 3 cm fill continued the cone to a point).
-    2. A light Laplacian blend around it takes the rim of the fill out.
-    Applied to the Basis only. The key offsets are smooth fields over the breast and are left as they
-    are: refilling an offset field over the apex turned the designed breast dome of breast_max into a
-    cone (the fill continues the offset's slope at its rim linearly)."""
+    For each breast: a local frame at the nipple vertex (axis = mean normal of the ring), a quadratic
+    height field h(u, v) fitted by least squares to the surface ring NIPPLE["fit"] around it, and the
+    surface inside the ring replaced by that field (weight 1 near the apex, C2 fade to 0 at the inner
+    ring radius). MakeHuman's breast runs into the nipple as a cone over the last 2-3 cm with a dense
+    fan of small faces; smoothing or membrane fills (the first two attempts) keep a pointed nub there
+    because they work on the mesh, not on the shape. A fitted paraboloid cap is smooth by construction
+    whatever the mesh. Applied to the finished Basis and to every finished key shape (not to key
+    offsets), so every slider combination is a blend of smooth shapes. Vs: scaled body vertices (NB, 3), m."""
+    V = np.array(Vs, dtype=np.float64)
+    vn = _vertex_normals(V, body.F)
+    i0 = body.fixed_idx["nipple"]
+    r1, r2 = NIPPLE["fit"]
+    for i in (i0, int(body.mirror[i0])):
+        c = V[i].copy()
+        rel = V - c
+        d = np.linalg.norm(rel, axis=1)
+        ring = np.nonzero((d >= r1) & (d <= r2))[0]
+        inner = np.nonzero(d < r1)[0]
+        a = vn[ring].mean(0)
+        a /= np.linalg.norm(a)
+        e1 = np.cross([0.0, 0.0, 1.0], a)
+        e1 /= np.linalg.norm(e1)
+        e2 = np.cross(a, e1)
 
-    def __init__(self, body, Vfull, s):
-        Vs = s * np.asarray(Vfull, dtype=np.float64)[:NB]
-        i = body.fixed_idx["nipple"]
-        j = int(body.mirror[i])
-        d = np.minimum(np.linalg.norm(Vs - Vs[i], axis=1), np.linalg.norm(Vs - Vs[j], axis=1))
-        self.free = np.nonzero(d < NIPPLE["r"])[0]
-        self.m = 1.0 - smootherstep(NIPPLE["round"][0], NIPPLE["round"][1], d)
-        self.body = body
-        self.adj = body.adj
-        after = self.lin(Vs)
-        self.info = {"radiusCm": 100 * NIPPLE["r"], "vertices": int(len(self.free)), "roundedVertices": int((self.m > 0).sum()),
-                     "maxMoveCm": round(100 * float(np.linalg.norm(after - Vs, axis=1).max()), 3),
-                     "apexMoveCm": round(100 * float(np.linalg.norm(after[i] - Vs[i])), 3)}
-
-    def lin(self, W):
-        W = _bifill(W, self.free, self.adj)
-        return W + self.m[:, None] * (self.body.smooth(W, NIPPLE["iters"]) - W)
-
-    def apply(self, Vfull):
-        out = np.array(Vfull, dtype=np.float64)
-        out[:NB] = self.lin(out[:NB])
-        return out
-
+        def basis(idx):
+            u, v = rel[idx] @ e1, rel[idx] @ e2
+            return np.stack([np.ones_like(u), u, v, u * u, u * v, v * v], 1)
+        coef = np.linalg.lstsq(basis(ring), rel[ring] @ a, rcond=None)[0]
+        h = rel[inner] @ a
+        w = 1.0 - smootherstep(NIPPLE["full"] * r1, r1, d[inner])
+        V[inner] += (w * (basis(inner) @ coef - h))[:, None] * a
+    return V
 
 
 # =========================================================================== head width (round 3, WP8)
@@ -1067,8 +1065,9 @@ def build_basis(body):
     def compose(macro_V, vals, s):
         V = s * (macro_V + basis_offset(T, vals))
         if body.sex == "female":
-            # the nipple step (build_sex) lowers the bust tape by ~1 cm: the Basis is solved with it
-            V = NippleOp(body, V, 1.0).apply(V)
+            # the nipple cap (build_sex) lowers the bust tape a little: the Basis is solved with it
+            V = np.array(V, dtype=np.float64)
+            V[:NB] = nipple_cap(body, V[:NB])
         return floored(V)
 
     # --- 1. macro weight / muscle grid: pick the one that needs the smallest measure targets
@@ -1682,7 +1681,11 @@ def build_keys(body, pre, s, w, mu, face=None, head=None, only=None, nip=None):
                 D = D - hm[:, None] * (D - rig_)
             if face is not None and sid != "headWidth":
                 D = face.delta(D)
-            return thigh_contact(Vb, floored(s * (pre + D)), crotch)
+            Vk_ = thigh_contact(Vb, floored(s * (pre + D)), crotch)
+            if nip and sid != "headWidth":
+                Vk_ = np.array(Vk_, dtype=np.float64)
+                Vk_[:NB] = nipple_cap(body, Vk_[:NB])   # every finished key shape gets the same smooth apex
+            return Vk_
 
         def meas(D):
             return tape(final(D))[sid]
@@ -2332,9 +2335,11 @@ def build_sex(sex, a, report):
     pre = face.apply(pre)
     nip = None
     if sex == "female":                         # 2026-12-01: no nipple / areola relief on the female mannequin
-        nip = NippleOp(body, pre, s)
-        pre = nip.apply(pre)
-        log("  nipples: %s" % json.dumps(nip.info))
+        nip = True
+        before = s * pre[:NB]
+        pre = np.array(pre, dtype=np.float64)
+        pre[:NB] = nipple_cap(body, before) / s
+        log("  nipple cap: max move %.2f cm" % (100 * np.linalg.norm(s * pre[:NB] - before, axis=1).max()))
     assert abs(pre[:NB, 2].max() - top0) < 1e-9, "head steps moved the top of the head"
     dep = pre[:NB, 2].max() - pre[:NB, 2]
     side = np.abs(pre[:NB, 0]) * s > 0.05                     # the sides of the skull, where the breadth is taken
