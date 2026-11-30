@@ -1,0 +1,224 @@
+// Live-cloth benchmark on the real clips: node test/lib/bench.mjs [garment] [size] [weightKg]
+// Plays walk -> run -> arm raise -> dance (the page's Animator, cross-fades included) on the default
+// female body and prints, per segment, edge stretch, depth inside the body, point speed relative to
+// the body and the hem swing. Not a pass / fail test: numbers to compare before and after a change.
+import { readFileSync } from 'node:fs';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
+const mod = (p) => import(pathToFileURL(`${root}/${p}`).href);
+const gname = process.argv[2] ?? 'cdg-tshirt-slim', size = process.argv[3] ?? 'M', kg = Number(process.argv[4] ?? 68);
+const { bodyLoader } = await mod('test/lib/body.mjs');
+const { clipPlayer } = await mod('test/lib/clip.mjs');
+const { prepareShape, prepareBodyFit } = await mod('src/garmentMesh.js');
+const { clothBodyInput } = await mod('src/cloth/bodyInput.js');
+const { DrapeJob } = await mod('src/cloth/job.js');
+const { clothSkin } = await mod('src/cloth/skinWeights.js');
+const { Collider } = await mod('src/cloth/collider.js');
+const { LiveSim } = await mod('src/cloth/live.js');
+
+const L = await bodyLoader(root);
+const garment = JSON.parse(readFileSync(`${root}/public/garments/${gname}.json`));
+const b = await L.body('female', 163, kg);
+const S = prepareShape(b), F = prepareBodyFit(S, b);
+const inp = clothBodyInput(S, F, { ...b, garment, size });
+const J = new DrapeJob({ garment, size, h: 2, body: { ...inp, key: `bench${kg}` } });
+while (!J.done) J.advance(10);
+const R = J.finish();
+const x0 = Float32Array.from(R.x);
+const k = 100 * b.scale, heads = new Float32Array(3 * b.boneNames.length);
+b.boneNames.forEach((nm, i) => { for (let q = 0; q < 3; q++) heads[3 * i + q] = b.heads[nm][q] * k; });
+const coll = new Collider(inp, { index: b.skinIndex, weight: b.skinWeight }, b.boneNames, heads, { sdf: J.D.sdf, ...JSON.parse(process.env.COLL ?? '{}') }); // COLL='{"medial":false}': collider options
+const skin = clothSkin(R.bind, inp.tris, J.D.cloth.rep, { SI: b.skinIndex, SW: b.skinWeight, names: b.boneNames });
+const Fl = J.mesh.fields, hem = [];
+for (let i = 0; i < J.D.cloth.n; i++) if (Fl[4 * i + 2] < 1 && J.D.cloth.rep[i] === i) hem.push(i);
+const sim = new LiveSim(J, coll, skin, b.boneNames, { u0: x0, G: J.D.G, hem: Int32Array.from(hem), arms: inp.B.arm, ...(globalThis.BENCH_OPT ?? {}) });
+sim.adapt = false;
+if (process.env.NOSELF) sim.self = () => {}; // NOSELF=1: no cloth-cloth collision (diagnosis)
+const arm = JSON.parse(process.env.ARM ?? 'null') ?? { armRaise_female: { sides: [1.03, 1.31].map((d) => d * Math.PI / 180) } };
+const P = await clipPlayer(root, L, b, { arm, leg: 0 });
+const B = new Float64Array(12 * P.nb);
+const SEQ = process.env.SEQ ? process.env.SEQ.split(',').map((c) => [c, 8]) : [['walk', 5], ['run', 4], ['armRaise', 8], ['dance', 5]];
+const st = (a) => { const s = [...a].sort((x, y) => x - y); return `${s[s.length >> 1].toFixed(2)} / ${s[Math.floor(s.length * 0.95)].toFixed(2)} / ${s.at(-1).toFixed(2)}`; };
+console.log(`${gname} ${size}, female 163 cm ${kg} kg, ${sim.n} particles, ${sim.substeps} substeps   (median / p95 / max)`);
+let T = 0;
+// TRUTH=1: cloth against the posed skin itself (not the collider's fields): nearest posed body vertex,
+// signed distance along its posed normal. Counts particles more than 0.3 cm under the skin, by body region.
+const { skinPositions } = await mod('test/lib/pose.mjs');
+const truth = { posed: new Float64Array(inp.pos.length), nrm: new Float64Array(inp.pos.length), head: new Int32Array(1 << 16), next: new Int32Array(inp.pos.length / 3) };
+const regionOf = (() => { const nm = b.boneNames, nv = inp.pos.length / 3, out = new Array(nv);
+  for (let v = 0; v < nv; v++) { let bw = 0, bn = ''; for (let q = 0; q < 4; q++) if (b.skinWeight[4 * v + q] > bw) { bw = b.skinWeight[4 * v + q]; bn = nm[b.skinIndex[4 * v + q]]; }
+    out[v] = /UpLeg|^(Left|Right)Leg/.test(bn) ? 'leg' : /ForeArm|Hand/.test(bn) ? 'forearm' : /Arm$/.test(bn) ? 'upperArm' : /Shoulder/.test(bn) ? 'shoulder' : /Neck|Head/.test(bn) ? 'neck' : bn === 'Hips' ? 'hips' : 'torso'; }
+  return out; })();
+function truthCheck(acc) {
+  const { posed, nrm, head, next } = truth, nv = posed.length / 3, cell = 2, mask = head.length - 1;
+  skinPositions(inp.pos, b.skinIndex, b.skinWeight, B, posed);
+  for (let v = 0; v < nv; v++) { let a = 0, bb = 0, c = 0; const x = inp.nrm[3 * v], y = inp.nrm[3 * v + 1], z = inp.nrm[3 * v + 2];
+    for (let q = 0; q < 4; q++) { const w = b.skinWeight[4 * v + q]; if (!(w > 0)) continue; const o = 12 * b.skinIndex[4 * v + q]; a += w * (B[o] * x + B[o + 1] * y + B[o + 2] * z); bb += w * (B[o + 4] * x + B[o + 5] * y + B[o + 6] * z); c += w * (B[o + 8] * x + B[o + 9] * y + B[o + 10] * z); }
+    const l = Math.hypot(a, bb, c) || 1; nrm[3 * v] = a / l; nrm[3 * v + 1] = bb / l; nrm[3 * v + 2] = c / l; }
+  const hash = (i, j, k) => ((i * 92837111) ^ (j * 689287499) ^ (k * 283923481)) & mask;
+  head.fill(-1);
+  for (let v = 0; v < nv; v++) { const h = hash(Math.floor(posed[3 * v] / cell), Math.floor(posed[3 * v + 1] / cell), Math.floor(posed[3 * v + 2] / cell)); next[v] = head[h]; head[h] = v; }
+  const x = sim.c.x; let worst = 0, n = 0;
+  for (let i = 0; i < sim.n; i++) { const px = x[3 * i], py = x[3 * i + 1], pz = x[3 * i + 2], ci = Math.floor(px / cell), cj = Math.floor(py / cell), ck = Math.floor(pz / cell);
+    let bd = 1e9, bv = -1;
+    for (let a = -1; a <= 1; a++) for (let e = -1; e <= 1; e++) for (let g = -1; g <= 1; g++) for (let v = head[hash(ci + a, cj + e, ck + g)]; v >= 0; v = next[v]) { const d = (posed[3 * v] - px) ** 2 + (posed[3 * v + 1] - py) ** 2 + (posed[3 * v + 2] - pz) ** 2; if (d < bd) { bd = d; bv = v; } }
+    if (bv < 0 || bd > 6.25) continue; // nothing within 2.5 cm (hash collisions return far vertices)
+    const sd = (px - posed[3 * bv]) * nrm[3 * bv] + (py - posed[3 * bv + 1]) * nrm[3 * bv + 1] + (pz - posed[3 * bv + 2]) * nrm[3 * bv + 2];
+    if (sd < -0.3) { n++; acc.reg[regionOf[bv]] = (acc.reg[regionOf[bv]] ?? 0) + 1; if (-sd > worst) worst = -sd;
+      if (process.env.TRUTH === 'list' && acc.n.length === 20 && /hips|leg/.test(regionOf[bv])) { const Sl = coll.C.slots, sl = []; for (let q = 0; q < Sl; q++) { const k = coll.slotP[Sl * i + q]; if (k >= 0) sl.push(PN[k]); }
+        const wts = [0, 1, 2, 3].map((q) => `${b.boneNames[b.skinIndex[4 * bv + q]]}:${b.skinWeight[4 * bv + q].toFixed(2)}`).filter((t) => !t.endsWith(':0.00')).join(' ');
+        console.log(`   p${i} (${px.toFixed(1)},${py.toFixed(1)},${pz.toFixed(1)}) true ${sd.toFixed(2)} collider d ${coll.dmin[i].toFixed(2)} slots ${sl.join(',')} ${['free', 'contact', 'grip'][coll.contact[i]]} kind ${J.D.G.mesh.vertexKind[i]} skin vertex ${wts}`); } } }
+  acc.n.push(n); acc.worst.push(worst);
+}
+// SLICE=<clip>:<frame>:<y cm>:<file.png>: horizontal cut through the right armpit: collider field
+// (grey = outside, red = inside, by depth), posed skin vertices (white torso-weighted, yellow arm-weighted),
+// cloth particles (cyan body panel, green sleeve, magenta = on a stretched edge)
+async function slice(y, file) {
+  const zlib = await import('node:zlib'); const fs = await import('node:fs');
+  const { skinPositions } = await mod('test/lib/pose.mjs');
+  const X0 = -30, Z0 = -14, W = 26, H = 34, px = 0.1, nx = Math.round(W / px), nz = Math.round(H / px), ng = nx * nz;
+  const c2 = new Collider(inp, { index: b.skinIndex, weight: b.skinWeight }, b.boneNames, heads, { sdf: J.D.sdf });
+  c2.attach(ng); c2.setPose(B, true);
+  const gx = new Float64Array(3 * ng), gw = new Float64Array(ng).fill(1);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const q = 3 * (j * nx + i); gx[q] = X0 + (i + 0.5) * px; gx[q + 1] = y; gx[q + 2] = Z0 + (j + 0.5) * px; }
+  c2.discover(gx, gw); c2.measure(gx, gw);
+  if (process.env.PROBE) for (const pt of process.env.PROBE.split(';')) {
+    const [qx, qz] = pt.split(',').map(Number);
+    const xs = Float64Array.from([qx, y, qz]), ws = Float64Array.from([1]), nn = new Float64Array(3);
+    const line = [];
+    for (let kk = 0; kk < PN.length; kk++) { const cq = Object.create(c2); cq.attach(1, null, Int8Array.from([kk]), null); cq.discover(xs, ws); const d = cq.probe(0, xs, nn); cq.measure(xs, ws); line.push(`${PN[kk]}: slot ${cq.slotP[0] >= 0 ? 'yes' : 'no'} d ${cq.slotP[0] >= 0 ? cq.dmin[0].toFixed(2) : '-'}`); }
+    console.log(`probe (${qx}, ${y}, ${qz}): ${line.join(' | ')}`);
+    if (process.env.PROBEDBG) { const { cidAt, NONE } = await mod('src/cloth/partSdf.js'); const { xform } = await mod('src/cloth/clusters.js');
+      for (const kk of process.env.PROBEDBG.split(',').map(Number)) { const part = c2.parts[kk], Bm = c2.B, Mi = c2.clusters.Mi;
+        for (const bn of part.bones) { const o = 7 * bn, ax = c2.posed[o], ay = c2.posed[o + 1], az = c2.posed[o + 2], bx = c2.posed[o + 3], by = c2.posed[o + 4], bz = c2.posed[o + 5];
+          const m = 12 * bn, dx = qx - Bm[m + 3], dy = y - Bm[m + 7], dz = qz - Bm[m + 11];
+          const r = [Bm[m] * dx + Bm[m + 4] * dy + Bm[m + 8] * dz, Bm[m + 1] * dx + Bm[m + 5] * dy + Bm[m + 9] * dz, Bm[m + 2] * dx + Bm[m + 6] * dy + Bm[m + 10] * dz];
+          let c = cidAt(part.grid, r[0], r[1], r[2]); const hops = [];
+          const q3 = new Float64Array(3);
+          for (let hop = 0; hop < 8 && c !== NONE; hop++) { xform(Mi, 12 * c, qx, y, qz, q3); const cn = cidAt(part.grid, q3[0], q3[1], q3[2]); hops.push(`${c}->${cn === NONE ? 'NONE' : cn} moved ${Math.hypot(q3[0] - r[0], q3[1] - r[1], q3[2] - r[2]).toFixed(2)}`); if (cn === c) break; r[0] = q3[0]; r[1] = q3[1]; r[2] = q3[2]; c = cn; }
+          console.log(`   ${PN[kk]} bone ${b.boneNames[bn]} capsule (${[ax, ay, az].map((v) => v.toFixed(0))})-(${[bx, by, bz].map((v) => v.toFixed(0))}) r ${c2.posed[o + 6].toFixed(1)}; rigid rest (${[0,1,2].map((e)=>r[e].toFixed(1))}); start cid ${hops.length ? '' : 'NONE'} ${hops.join(' ; ')}`); } } }
+  }
+  const img = new Uint8Array(3 * ng);
+  const put = (x, z, r, g, bl, rad = 1) => { const i0 = Math.round((x - X0) / px), j0 = Math.round((z - Z0) / px); for (let dj = -rad; dj <= rad; dj++) for (let di = -rad; di <= rad; di++) { const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= nx || j >= nz) continue; const q = 3 * ((nz - 1 - j) * nx + i); img[q] = r; img[q + 1] = g; img[q + 2] = bl; } };
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const d = c2.dmin[j * nx + i], q = 3 * ((nz - 1 - j) * nx + i);
+    if (d >= 9) { img[q] = img[q + 1] = img[q + 2] = 40; } else if (d < 0) { const t = Math.min(1, -d / 4); img[q] = 120 + 135 * t; img[q + 1] = 30; img[q + 2] = 30; } else if (d < 0.45) { img[q] = 90; img[q + 1] = 90; img[q + 2] = 140; } else { img[q] = img[q + 1] = img[q + 2] = 70; } }
+  const posed = skinPositions(inp.pos, b.skinIndex, b.skinWeight, B);
+  const armB = new Set(b.boneNames.map((n, i) => (/RightArm|RightForeArm|LeftArm|LeftForeArm/.test(n) ? i : -1)).filter((i) => i >= 0));
+  for (let v = 0; v < posed.length / 3; v++) { if (Math.abs(posed[3 * v + 1] - y) > 0.6) continue; let aw = 0; for (let q = 0; q < 4; q++) if (armB.has(b.skinIndex[4 * v + q])) aw += b.skinWeight[4 * v + q]; put(posed[3 * v], posed[3 * v + 2], 255, 255, aw > 0.5 ? 0 : 255, 1); }
+  const c = sim.c, vk = J.D.G.mesh.vertexKind, hot = new Set();
+  for (let q = 0; q < c.edges.length; q += 2) { const a = 3 * c.edges[q], bb = 3 * c.edges[q + 1]; if (Math.hypot(c.x[a] - c.x[bb], c.x[a + 1] - c.x[bb + 1], c.x[a + 2] - c.x[bb + 2]) / c.edgeRest[q >> 1] > 1.5) { hot.add(c.edges[q]); hot.add(c.edges[q + 1]); } }
+  for (let i = 0; i < sim.n; i++) { if (Math.abs(c.x[3 * i + 1] - y) > 1.2) continue; if (hot.has(i)) put(c.x[3 * i], c.x[3 * i + 2], 255, 0, 255, 2); else if (vk[i] === 1) put(c.x[3 * i], c.x[3 * i + 2], 0, 255, 0, 2); else put(c.x[3 * i], c.x[3 * i + 2], 0, 255, 255, 2); }
+  // PNG, 2x
+  const S2 = 2, w2 = nx * S2, h2 = nz * S2, raw = Buffer.alloc((3 * w2 + 1) * h2);
+  for (let j = 0; j < h2; j++) { raw[(3 * w2 + 1) * j] = 0; for (let i = 0; i < w2; i++) { const q = 3 * (((j / S2) | 0) * nx + ((i / S2) | 0)), o = (3 * w2 + 1) * j + 1 + 3 * i; raw[o] = img[q]; raw[o + 1] = img[q + 1]; raw[o + 2] = img[q + 2]; } }
+  const crcT = new Int32Array(256).map((_, n) => { let cc = n; for (let kk = 0; kk < 8; kk++) cc = cc & 1 ? 0xedb88320 ^ (cc >>> 1) : cc >>> 1; return cc; });
+  const crc = (buf) => { let cc = -1; for (const v of buf) cc = crcT[(cc ^ v) & 255] ^ (cc >>> 8); return (cc ^ -1) >>> 0; };
+  const chunk = (t, d) => { const len = Buffer.alloc(4); len.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const cr = Buffer.alloc(4); cr.writeUInt32BE(crc(td)); return Buffer.concat([len, td, cr]); };
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(w2, 0); ih.writeUInt32BE(h2, 4); ih[8] = 8; ih[9] = 2;
+  fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
+  console.log(`slice y=${y} -> ${file} (x ${X0}..${X0 + W}, z ${Z0}..${Z0 + H}, front up)`);
+}
+// TRACE=<clip>: which particles are fastest / deepest / on the longest edge, and their collider state
+const TR = { fast: new Map(), deep: new Map(), edge: new Map(), n: 0 };
+const PN = ['torso', 'armL', 'armR', 'legL', 'legR', 'foreL', 'foreR'];
+function trace(f) {
+  const c = sim.c, n = sim.n, vk = J.D.G.mesh.vertexKind, Sl = coll.C.slots;
+  let bi = -1, bv = 0, di = -1, dd = 0;
+  for (let i = 0; i < n; i++) {
+    const r = Math.hypot(c.v[3 * i] - sim.vs[3 * i], c.v[3 * i + 1] - sim.vs[3 * i + 1], c.v[3 * i + 2] - sim.vs[3 * i + 2]);
+    if (r > bv) { bv = r; bi = i; }
+    if (coll.dmin[i] < dd) { dd = coll.dmin[i]; di = i; }
+  }
+  const desc = (i) => { const sl = []; for (let q = 0; q < Sl; q++) { const k = coll.slotP[Sl * i + q]; if (k >= 0) sl.push(PN[k]); }
+    return `${['body', 'sleeve', 'hood'][vk[i]]}${coll.junction?.[i] ? '+seam' : ''} ${['free', 'contact', 'gripped'][coll.contact[i]]} slots=${sl.join(',')} rest=(${[0, 1, 2].map((q) => x0[3 * i + q].toFixed(0)).join(',')})`; };
+  for (const [M, i] of [[TR.fast, bi], [TR.deep, di], [TR.edge, sim.edgeAt]]) if (i >= 0) M.set(desc(i), (M.get(desc(i)) ?? 0) + 1);
+  TR.n++;
+}
+const t0 = performance.now();
+let frames = 0;
+for (const [clip, secs] of SEQ) {
+  P.select(clip);
+  const edge = [], deep = [], rel = [], hemS = [], over = [], inside = [];
+  const tr = { n: [], worst: [], reg: {} };
+  const trips0 = sim.trips;
+  // RT=<ms>: real-time emulation. One pose message in flight (liveClient.js): a simulated frame costs RT
+  // ms, the page shows 60 frames per second; the next pose is taken when the worker has answered.
+  const RT = Number(process.env.RT ?? 0) / 1000;
+  let fr = 0, busyUntil = 0, tl = 0;
+  for (let f = 0; f < 60 * secs; f++) {
+    if (RT) {
+      tl += 1 / 60; fr += 1 / 60;
+      if (tl < busyUntil) continue; // the worker is still simulating: this display frame sends nothing
+      T += fr; P.step(fr, B); fr = 0;
+      const st = sim.pose(T, B);
+      busyUntil = tl + st * RT;
+    } else { T += 1 / 60; P.step(1 / 60, B); sim.pose(T, B); }
+    frames++;
+    if (f < 60) continue; // cross-fade
+    const s = sim.stats();
+    if (process.env.TRUTH && f % 4 === 0) truthCheck(tr);
+    if (process.env.DBG && clip === 'armRaise') {
+      if (coll.dbg === undefined) { const t = process.env.DBG.split(',').map(Number); let bd = 1e9; for (let i = 0; i < sim.n; i++) { const d = Math.hypot(x0[3 * i] - t[0], x0[3 * i + 1] - t[1], x0[3 * i + 2] - t[2]); if (d < bd) { bd = d; coll.dbg = i; } } coll.log = []; }
+      const i = coll.dbg, c = sim.c, r = Math.hypot(c.v[3 * i] - sim.vs[3 * i], c.v[3 * i + 1] - sim.vs[3 * i + 1], c.v[3 * i + 2] - sim.vs[3 * i + 2]);
+      if (coll.dmin[i] < -1 && f > 200 && (globalThis.dbgN = (globalThis.dbgN ?? 0) + 1) <= 3) { console.log(`frame ${f} particle ${i} rel ${r.toFixed(0)} cm/s`); for (const L of coll.log) console.log('  ', L.slots.join(','), 'x', L.x.map((v) => v.toFixed(2)).join(','), L.nc ? '' : 'no contact', ...Array.from({ length: L.nc }, (_, q) => `| ${PN[L.c[8 * q + 7]]} pen ${L.c[8 * q + 3].toFixed(2)} n ${[0, 1, 2].map((e) => L.c[8 * q + e].toFixed(2)).join(',')}`)); }
+      coll.log.length = 0;
+    }
+    if (process.env.EDGES === clip && f % 60 === 0) {
+      const c = sim.c, E = c.edges, R = c.edgeRest, vk = J.D.G.mesh.vertexKind, top = [];
+      for (let q = 0; q < E.length; q += 2) { const a = 3 * E[q], bb = 3 * E[q + 1]; top.push([Math.hypot(c.x[a] - c.x[bb], c.x[a + 1] - c.x[bb + 1], c.x[a + 2] - c.x[bb + 2]) / R[q >> 1], E[q], E[q + 1]]); }
+      top.sort((u, v) => v[0] - u[0]);
+      const ds = (i) => `${['body', 'sleeve'][vk[i]]}${coll.junction?.[i] ? '+seam' : ''} ${['free', 'contact', 'grip'][coll.contact[i]]} d=${coll.dmin[i].toFixed(1)} x=(${[0, 1, 2].map((q) => c.x[3 * i + q].toFixed(1)).join(',')}) rest=(${[0, 1, 2].map((q) => x0[3 * i + q].toFixed(0)).join(',')})`;
+      const armJ = P.bones.find((bn) => bn.name === 'RightArm').getWorldPosition(new (await import('three')).Vector3()), el = P.bones.find((bn) => bn.name === 'RightForeArm').getWorldPosition(new (await import('three')).Vector3());
+      console.log(`-- ${clip} f=${f} edge max x${top[0][0].toFixed(2)}; >x1.5: ${top.filter((t) => t[0] > 1.5).length}; RightArm joint (${armJ.toArray().map((v) => (v * k).toFixed(0)).join(',')}) elbow (${el.toArray().map((v) => (v * k).toFixed(0)).join(',')})`);
+      for (const [r, i, j] of top.slice(0, 4)) console.log(`   x${r.toFixed(2)}  ${ds(i)}  <->  ${ds(j)}`);
+    }
+    if (process.env.SLICE && clip === process.env.SLICE.split(':')[0] && f === Number(process.env.SLICE.split(':')[1])) await slice(Number(process.env.SLICE.split(':')[2]), process.env.SLICE.split(':')[3]);
+    if (process.env.PAIR && clip === 'armRaise') {
+      // PAIR=frame: per-substep contacts of the two ends of the longest edge at that frame, for the next 2 frames
+      const F0 = Number(process.env.PAIR);
+      if (f === F0) { const c = sim.c, E = c.edges; let bq = 0, br = 0; for (let q = 0; q < E.length; q += 2) { const a = 3 * E[q], bb = 3 * E[q + 1]; const r = Math.hypot(c.x[a] - c.x[bb], c.x[a + 1] - c.x[bb + 1], c.x[a + 2] - c.x[bb + 2]) / c.edgeRest[q >> 1]; if (r > br) { br = r; bq = q; } }
+        coll.dbgSet = new Set([E[bq], E[bq + 1]]); coll.log = []; console.log(`pair ${E[bq]} ${E[bq + 1]} x${br.toFixed(2)} rest ${c.edgeRest[bq >> 1].toFixed(2)} cm; rest pos (${[0, 1, 2].map((q) => x0[3 * E[bq] + q].toFixed(0))}) (${[0, 1, 2].map((q) => x0[3 * E[bq + 1] + q].toFixed(0))}) junction ${coll.junction[E[bq]]} ${coll.junction[E[bq + 1]]} kind ${J.D.G.mesh.vertexKind[E[bq]]} ${J.D.G.mesh.vertexKind[E[bq + 1]]}`); }
+      if (f === F0) { const c = sim.c, E = c.edges, vk = J.D.G.mesh.vertexKind;
+        for (const i of coll.dbgSet) { console.log(` neighbours of p${i} at (${[0, 1, 2].map((q) => c.x[3 * i + q].toFixed(1))}) rep ${c.rep[i]} w ${c.w[i]}:`);
+          for (let q = 0; q < E.length; q += 2) { if (E[q] !== i && E[q + 1] !== i) continue; const j = E[q] === i ? E[q + 1] : E[q]; const r = Math.hypot(c.x[3 * i] - c.x[3 * j], c.x[3 * i + 1] - c.x[3 * j + 1], c.x[3 * i + 2] - c.x[3 * j + 2]) / c.edgeRest[q >> 1];
+            console.log(`    p${j} x${r.toFixed(2)} rest ${c.edgeRest[q >> 1].toFixed(1)} ${['body', 'sleeve'][vk[j]]}${coll.junction[j] ? '+seam' : ''} ${['free', 'contact', 'grip'][coll.contact[j]]} d=${coll.dmin[j].toFixed(1)} at (${[0, 1, 2].map((e) => c.x[3 * j + e].toFixed(1))}) rest (${[0, 1, 2].map((e) => x0[3 * j + e].toFixed(0))}) rep ${c.rep[j]}`); } } }
+      else if (f === F0 + 1 || f === F0 + 2) { const fm = (v) => v.map((u) => u.toFixed(2)).join(','); for (const L of coll.log) console.log(`  p${L.i} in ${fm(L.x0)} -> ${fm(L.x1)} moved ${Math.hypot(L.x1[0] - L.x0[0], L.x1[1] - L.x0[1], L.x1[2] - L.x0[2]).toFixed(2)} ${['free', 'contact', 'grip'][L.st]}`, ...Array.from({ length: L.nc }, (_, q) => `| ${PN[L.c[8 * q + 7]]} pen ${L.c[8 * q + 3].toFixed(2)} n ${[0, 1, 2].map((e) => L.c[8 * q + e].toFixed(2)).join(',')}`)); coll.log.length = 0; }
+      else if (coll.log) coll.log.length = 0;
+    }
+    if (process.env.THROW && clip === 'armRaise') {
+      if (!coll.dbgSet) { coll.dbgSet = { has: () => true }; coll.log = []; globalThis.TH = new Map(); globalThis.THn = 0; }
+      for (const L of coll.log) { const mv = Math.hypot(L.x1[0] - L.x0[0], L.x1[1] - L.x0[1], L.x1[2] - L.x0[2]); if (mv < 1) continue; globalThis.THn++;
+        const parts = Array.from({ length: L.nc }, (_, q) => `${PN[L.c[8 * q + 7]]}:${L.c[8 * q + 3] > 1.5 ? 'deep' : L.c[8 * q + 3] > 0.45 ? 'in' : 'skin'}`).join('+');
+        let dot = ''; if (L.nc >= 2) dot = ` dot ${(Math.round(5 * (L.c[0] * L.c[8] + L.c[1] * L.c[9] + L.c[2] * L.c[10])) / 5).toFixed(1)}`;
+        const key = `${['free', 'contact', 'grip'][L.st]} ${parts}${dot}`; const e = globalThis.TH.get(key) ?? { n: 0, ex: null }; e.n++; if (!e.ex) e.ex = `f${f} p${L.i} (${L.x0.map((v) => v.toFixed(1))}) moved ${mv.toFixed(2)}`; globalThis.TH.set(key, e); }
+      coll.log.length = 0;
+    }
+    if (process.env.TRACE === clip) trace(f);
+    edge.push(1 + s.maxEdgeStretch); deep.push(s.maxPenetrationCm); rel.push(s.maxRelSpeed); hemS.push(s.hemMax); over.push(s.edgesOver); inside.push(s.inside);
+  }
+  if (process.env.TRUTH) console.log(`${clip.padEnd(9)} UNDER THE SKIN (> 0.3 cm, posed mesh): particles ${st(tr.n)}  deepest cm ${st(tr.worst)}  where ${JSON.stringify(Object.fromEntries(Object.entries(tr.reg).map(([k, v]) => [k, +(v / tr.n.length).toFixed(1)])))}`);
+  console.log(`${clip.padEnd(9)} edge x ${st(edge)}  deep cm ${st(deep)}  fastest cm/s ${st(rel)}  hem cm ${st(hemS)}  edges>x2 ${st(over)}  inside ${st(inside)}  trips ${sim.trips - trips0}`);
+}
+console.log(`${((performance.now() - t0) / frames).toFixed(1)} ms per frame`);
+if (process.env.TRACE) for (const [nm, M] of Object.entries({ fastest: TR.fast, deepest: TR.deep, longestEdge: TR.edge })) {
+  const cls = new Map();
+  for (const [d, c] of M) { const key = d.replace(/ rest=.*/, ''); cls.set(key, (cls.get(key) ?? 0) + c); }
+  console.log(`\n${nm} (of ${TR.n} frames):`);
+  for (const [d, c] of [...cls].sort((a, b) => b[1] - a[1]).slice(0, 8)) console.log(`  ${String(c).padStart(4)}  ${d}`);
+  console.log('  top points:'); for (const [d, c] of [...M].sort((a, b) => b[1] - a[1]).slice(0, 5)) console.log(`  ${String(c).padStart(4)}  ${d}`);
+}
+if (process.env.THROW) { console.log(`\nproject() moves > 1 cm in one substep: ${globalThis.THn}`); for (const [k, e] of [...globalThis.TH].sort((a, b) => b[1].n - a[1].n).slice(0, 14)) console.log(`  ${String(e.n).padStart(5)}  ${k}   e.g. ${e.ex}`); }
+
+// RING=<clip>: play the clip 3 s, cross-fade to the rest pose, and print how the cloth comes to rest
+// (hem displacement from the settled drape in the hips frame, mean / max speed relative to the body)
+if (process.env.RING) {
+  P.select(process.env.RING);
+  for (let f = 0; f < 180; f++) { T += 1 / 60; P.step(1 / 60, B); sim.pose(T, B); }
+  P.select(null);
+  console.log(`\nring-down after ${process.env.RING} (t = s after the switch to rest; fade 0.5 s)`);
+  for (let f = 1; f <= 360; f++) {
+    T += 1 / 60; P.step(1 / 60, B); sim.pose(T, B);
+    if (f % 12 === 0) { const s = sim.stats(); console.log(`  t ${(f / 60).toFixed(1)}  hem max ${s.hemMax.toFixed(2)} cm  mean (${s.hemMean.map((v) => v.toFixed(2)).join(', ')})  mean speed ${s.meanRelSpeed.toFixed(2)}  fastest ${s.maxRelSpeed.toFixed(0)} cm/s${s.asleep ? '  asleep' : ''}`); }
+  }
+}

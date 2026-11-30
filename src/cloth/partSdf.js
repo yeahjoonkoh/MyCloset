@@ -82,10 +82,15 @@ export function buildPartGrid(P0, N, tris0, vclu0, opt = {}) {
       }
     }
   }
-  // sign + deeper interior: breadth first from the band cells (6-neighbourhood)
+  // sign + deeper interior: breadth first from the band cells (6-neighbourhood). The cells nearest
+  // to a cut (cap fan / open rim, st 2) are sources too: a cell they reach first lies nearer to the
+  // cut than to the part's real surface and is invalid (st 4). Without this the filled inside ran
+  // on behind the cap as a stump end; carried rigidly by the limb it swung out through the skin of
+  // the neighbouring part (a raised arm's stump end in front of the chest / in the armpit) and cloth
+  // that touched it was "3 cm inside the arm" from one substep to the next.
   const queue = new Int32Array(cells), layer = new Uint8Array(cells);
   let qh = 0, qt = 0;
-  for (let c = 0; c < cells; c++) if (st[c] === 1) queue[qt++] = c;
+  for (let c = 0; c < cells; c++) if (st[c] === 1 || st[c] === 2) queue[qt++] = c;
   const nbr = (c, f) => {
     const i = c % nx, j = ((c - i) / nx) % ny, k = (c / nxy) | 0;
     if (i > 0) f(c - 1); if (i < nx - 1) f(c + 1); if (j > 0) f(c - nx); if (j < ny - 1) f(c + nx); if (k > 0) f(c - nxy); if (k < nz - 1) f(c + nxy);
@@ -97,13 +102,17 @@ export function buildPartGrid(P0, N, tris0, vclu0, opt = {}) {
     if (neg) { layer[q] = L + 1; d[q] = -band - (L + 1) * h; } else d[q] = band;
     queue[qt++] = q;
   };
+  const fillCut = (q) => { if (st[q] !== 0) return; st[q] = 4; layer[q] = L + 1; queue[qt++] = q; };
+  const cutReach = inner + Math.ceil(band / h);
   while (qh < qt) {
     const c = queue[qh++];
-    neg = d[c] < 0; L = layer[c];
+    L = layer[c];
+    if (st[c] === 2 || st[c] === 4) { if (L < cutReach) nbr(c, fillCut); continue; }
+    neg = d[c] < 0;
     if (neg && L >= inner) continue;
     nbr(c, fill);
   }
-  for (let c = 0; c < cells; c++) { if (st[c] === 0) d[c] = band; else if (st[c] === 2) d[c] = NaN; }
+  for (let c = 0; c < cells; c++) { if (st[c] === 0) d[c] = band; else if (st[c] === 2 || st[c] === 4) d[c] = NaN; }
   // ownership against the whole body (opt.body: the drape's rest SDF, same rest space): outside the
   // body a part is never nearer than the body itself (clamp), and a value is kept only where this
   // part is (within `own` cm) the nearest surface, or the body is deep inside. This removes the
@@ -113,6 +122,17 @@ export function buildPartGrid(P0, N, tris0, vclu0, opt = {}) {
     let v = d[c];
     if (!(v < band)) continue;
     const bd = sdfAt(W, x0 + i * h, y0 + j * h, z0 + k * h);
+    if (st[c] === 3 && v < 0) {
+      // filled inside (layer depth, not a true distance: the 6-neighbourhood overestimates it by up
+      // to sqrt 3). The nearest-surface test below, without slack for that, cut a
+      // shell of invalid cells just under the band (depth 1.5-2.5 cm): a particle that deep had no
+      // contact at all, and 3 cm of push-out one cell further in
+      // (elsewhere near the rest surface the test stays, with that slack: a fill that leaked into
+      // a neighbouring part is far deeper by layers than the body is deep there)
+      if (bd > 0 || (bd > -W.band + 1e-3 && -v > -bd + own + 1.2)) v = NaN;
+      d[c] = v;
+      continue;
+    }
     if (bd > 0 && v < bd) v = bd;
     if (bd > -W.band + 1e-3 && Math.abs(v) > Math.abs(bd) + own) v = NaN;
     d[c] = v;

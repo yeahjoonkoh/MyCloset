@@ -5,6 +5,7 @@ import { Mannequin, loadGlb } from './mannequin.js';
 import { Animator, ANIM_FILE, CLIP_NAMES, clipType } from './animation.js';
 import { clearanceAngles, CLEARANCE, ArmFit, ARM_FIT } from './clearance.js';
 import { Jiggle } from './jiggle.js';
+import { Skin, SKIN_TONES } from './skin.js';
 import { Garment } from './garment.js';
 import { createClothing } from './garmentUi.js';
 import { createCart } from './cartUi.js';
@@ -62,12 +63,15 @@ let armDirty = false;
 function fitArms() {
   if (!armDirty || !animator || !mannequin.mesh) return;
   armDirty = false;
-  // WP17: with the shirt on, the arms hang clear of the shirt (cloth positions where covered)
-  const arm = armFit.fit({ mesh: mannequin.mesh, skel: mannequin.skel, rest: garment?.dressedRest ?? mannequin.restPositions,
+  // always fitted to the skin: the garment is simulated cloth that the arm pushes aside. Fitting to
+  // the dressed body (the rigid shell shirt of WP17) held the arms ~12 degrees out with a shirt on
+  const arm = armFit.fit({ mesh: mannequin.mesh, skel: mannequin.skel, rest: mannequin.restPositions,
     heads: mannequin.heads, leg: animator.angles.leg, scale: solution.scale, clips: animator.clipsFor(state.sex) });
   animator.setBody(mannequin.head('Hips'), { arm, leg: animator.angles.leg });
 }
 const jiggle = new Jiggle(); // soft-tissue secondary motion (jiggle.js)
+const skin = new Skin();     // skin colour + painted undergarment (skin.js)
+try { const t = localStorage.getItem('mycloset.skin'); if (t) skin.setTone(t); } catch { /* private mode */ }
 let garment = null;    // WP17 true-to-size T-shirt (garment.js); null if its data failed to load
 let clothing = null;   // its panel block (garmentUi.js)
 let patternView = null; // WP19 flat sewing pattern overlay (patternView.js)
@@ -146,7 +150,7 @@ function showAnim() {
 function applyWear() {
   if (!garment) return;
   const on = Boolean(flow.worn) && flow.wearOn && panel.tab !== 'body' && flow.stage === 'shop';
-  if (on !== garment.on) { garment.setOn(on); armDirty = true; }
+  if (on !== garment.on) garment.setOn(on);
   clothing?.update(garment.report());
   syncVeil();
 }
@@ -176,7 +180,6 @@ function tryOn(item) {
       console.error(err);
     }
   }
-  armDirty = true;
   panel.setFitReady(true);
   syncCart();
   goTab('fit');
@@ -217,14 +220,13 @@ function refreshGarment() {
   if (!garment || !mannequin.mesh || !solution) return;
   const did = garment.refresh({ rest: mannequin.restPositions, normals: mannequin.restNormals,
     heads: mannequin.headsByName, scale: solution.scale, solution });
-  if (did) {
-    armDirty = true; // the arm hang is fitted to the dressed body
-    clothing?.update(garment.report());
-  }
+  if (did) clothing?.update(garment.report());
 }
 
 const panel = createPanel({ panel: panelEl, viewport }, {
   onSex: (sex) => { if (sex !== state.sex || !body) setSex(sex); },
+  skinTones: SKIN_TONES, skinTone: skin.tone,
+  onSkin: (id) => { skin.setTone(id); try { localStorage.setItem('mycloset.skin', id); } catch { /* private mode */ } },
   onInput: (id, v) => {
     if (id === 'height') state.heightCm = v; else state.weightKg = v;
     update();
@@ -374,6 +376,7 @@ async function setSex(sex) {
   animator?.attach(mannequin.mesh);
   jiggle.attach(mannequin.mesh, model.keys, mannequin.skel);
   garment?.attach(mannequin.mesh, body); // the selected size is kept across sex switches
+  skin.attach(mannequin.mesh, body);
   resetInputs();
   state.values = {};
   reestimateValues();
@@ -534,7 +537,7 @@ async function main() {
   });
 
   window.mycloset = {
-    mannequin, bodies, estimator: est, state, scene, camera, controls, renderer,
+    mannequin, bodies, estimator: est, state, scene, camera, controls, renderer, skin,
     setInputs, report, setSex, solveBody, prepareBody, estimate, flow, cart,
     tryOn: (id) => tryOn(cart.items.find((it) => it.id === id)), goTab, setStage,
     get solution() { return solution; },
@@ -571,7 +574,7 @@ function garmentQa() {
     available: true, garment, data: garment.data,
     get size() { return garment.size; },
     setSize(id) { garment.setSize(id); patternView?.setSize(id); return now(); },
-    setOn(on) { garment.setOn(on); armDirty = true; return now(); },
+    setOn(on) { garment.setOn(on); return now(); },
     setFitMap(on) { garment.setMap(on); return now(); },
     report: () => now(),
     /** Recompute timing over `n` forced body recomputes (ms). */

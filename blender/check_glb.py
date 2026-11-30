@@ -38,7 +38,7 @@ RANGES = {  # PLAN.md section 4: min, basis, max (cm)
 }
 RANGES["female"]["headWidth"] = (13.0, 14.8, 16.5)   # WP8: ANSUR headbreadth, PLAN.md section 12
 RANGES["male"]["headWidth"] = (13.5, 15.4, 17.5)
-RANGES["female"]["breast"] = (8.0, 15.3, 28.0)   # WP12, PLAN.md section 14
+RANGES["female"]["breast"] = (8.0, 13.1, 28.0)   # WP12, PLAN.md section 14
 RANGES["female"]["chest"] = (74, 95, 125)        # WP12: female chest max lowered 135 -> 125 (PLAN.md section 14)
 TOL_OVERRIDE = {"headWidth": (0.1, 0.2)}         # WP8 calibration tolerances (basis, keys)
 VERT_MIN, VERT_MAX = 12000, 20000

@@ -18,7 +18,10 @@ export const COLLIDE = {
   cell: 0.5, band: 1.5, reach: 4, inner: 10, // grid (cm)
   partWeight: 0.3,  // a triangle belongs to a part if one of its vertices has >= this weight on it
   slots: 3,         // parts tracked per particle
-  hops: 5,          // inverse-skinning iterations
+  hops: 8,          // inverse-skinning iterations
+  medial: true,     // opposing parts: cloth on the interface for any wedge angle (false: only self-locking wedges)
+  oppose: -0.2,     // two parts whose normals' dot is below this face each other (a crease)
+  ownSide: false,   // true: between an arm and the torso a layer collides with its own part only (tried: deep in the other part, 3 cm push-outs when the pair stops opposing)
 };
 export const PARTS = [ // index order matters: live.js prefers 0 (torso) for body pieces, 1 / 2 for the sleeves
   { name: 'torso', bones: ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'RightShoulder'] },
@@ -41,6 +44,7 @@ const NEXT = { Hips: 'Spine', Spine: 'Spine1', Spine1: 'Spine2', Spine2: 'Neck',
   LeftArm: 'LeftForeArm', RightArm: 'RightForeArm', LeftForeArm: 'LeftHand', RightForeArm: 'RightHand', LeftUpLeg: 'LeftLeg', RightUpLeg: 'RightLeg' };
 
 const _r = new Float64Array(3), _q = new Float64Array(3), _g = new Float64Array(3);
+const _c = new Float64Array(8 * 8); // contacts of one particle (project)
 
 export class Collider {
   /**
@@ -141,6 +145,7 @@ export class Collider {
       posed[o + 6] = cap[o + 6];
     }
     const Mi = this.clusters.Mi;
+    this.paired = 0;
     for (let i = 0; i < this.n; i++) {
       const s0 = S * i;
       for (let s = 0; s < S; s++) this.slotP[s0 + s] = -1;
@@ -165,15 +170,23 @@ export class Collider {
         // rigid inverse of the start bone, then inverse-skinning hops
         const m = 12 * bb, dx = px - B[m + 3], dy = py - B[m + 7], dz = pz - B[m + 11];
         _r[0] = B[m] * dx + B[m + 4] * dy + B[m + 8] * dz; _r[1] = B[m + 1] * dx + B[m + 5] * dy + B[m + 9] * dz; _r[2] = B[m + 2] * dx + B[m + 6] * dy + B[m + 10] * dz;
-        let c = cidAt(g, _r[0], _r[1], _r[2]), ok = -1;
+        let c = cidAt(g, _r[0], _r[1], _r[2]), ok = -1, prev = NONE;
         for (let hop = 0; hop < C.hops && c !== NONE; hop++) {
           xform(Mi, 12 * c, px, py, pz, _q);
           const c2 = cidAt(g, _q[0], _q[1], _q[2]);
           const moved = (_q[0] - _r[0]) ** 2 + (_q[1] - _r[1]) ** 2 + (_q[2] - _r[2]) ** 2;
           if (c2 === c || (c2 !== NONE && moved < 0.04)) { ok = c2; break; }
+          // a 2-cycle: the point lies between two clusters (quantised weights; where two bones that
+          // have turned far apart blend about half and half, e.g. the buttock in the run, the two
+          // map it to rest positions ~3 cm apart, each into the other's cells). Their mean is the
+          // skinning in between. Giving up here left the cloth with no collision at all: a row of
+          // particles 0.5-1.4 cm under the buttock skin.
+          if (c2 === prev) { ok = this.clusters.pair(c, c2); if (ok >= 0) this.paired++; break; }
           _r[0] = _q[0]; _r[1] = _q[1]; _r[2] = _q[2];
-          c = c2;
+          prev = c; c = c2;
         }
+        // (otherwise not converged: no contact with this part. Accepting the hop that moved least was
+        // tried: it pushed single particles the wrong way, 2,600-4,300 cm/s spikes in dance / arm raise)
         if (ok < 0) continue;
         this.slotP[s0 + used] = k; // the preferred part (searched first) is in slot 0 when found
         this.slotC[s0 + used] = ok;
@@ -185,15 +198,28 @@ export class Collider {
   /**
    * Push particles out of the body to `thick` (cm) and apply position friction relative to the
    * moving surface (mu x depth). p = positions at the start of the substep.
+   * All parts in contact are evaluated at the same position first, then resolved together:
+   * - one part, or parts whose normals do not oppose: each pushes out along its own normal;
+   * - two parts facing each other (armpit, elbow, crotch) form a wedge with half-angle theta
+   *   (normals 180 - 2 theta apart). Open wedge (tan theta > mu): both constraints are solved
+   *   exactly, which moves the cloth out of the crease (by pen / sin theta). Narrow wedge
+   *   (tan theta <= mu): Coulomb friction self-locks, the cloth cannot be expelled; it is gripped
+   *   on the interface between the two surfaces (equal depth in both: where the soft tissue meets,
+   *   also when the two skinned volumes overlap) and moves with them.
+   * Alternating push-outs (each part in turn, or "the particle's own part wins") left sleeve and
+   * body panel on opposite sides of an overlap and threw seam particles back and forth.
    */
   project(x, p, w, thick, mu, dt) {
     const { parts, slotP, slotC, contact, cn, cpen, cvs } = this, S = this.C.slots;
     const { M, Mi, Mp } = this.clusters;
-    this.pinched = 0;
+    const lock = -Math.cos(2 * Math.atan(mu)); // normals' dot below this: self-locking wedge
+    this.pinched = 0; this.gripped = 0;
     for (let i = 0; i < this.n; i++) {
       contact[i] = 0;
-      if (w[i] === 0) continue;
+      if (w[i] === 0) { cpen[i] = 0; continue; }
       const ix = 3 * i;
+      // contacts at the current position: normal (3), depth, surface displacement over the substep (3), part
+      let nc = 0;
       for (let s = 0; s < S; s++) {
         const k = slotP[S * i + s];
         if (k < 0) break;
@@ -212,30 +238,78 @@ export class Collider {
         const d = dr / nl;
         if (!(d < thick)) continue;
         const pen = thick - d;
-        // pinched between two parts pushing in opposite directions (armpit, crotch): pushing out of
-        // one into the other would tear the cloth apart; squeeze it out of the crease instead, along
-        // the bisector of the two normals (the opening of the crease)
-        if (contact[i] && nx * cn[ix] + ny * cn[ix + 1] + nz * cn[ix + 2] < -0.2) {
-          this.pinched++;
-          // between an arm and the torso the particle's own part wins (a sleeve stays under the arm,
-          // the body piece on the chest: squeezing it out of the gap lets the arm pierce the sleeve)
-          // ... but in an elbow crease (upper arm vs forearm of one arm) the cloth is squeezed out of the
-          // crease like anywhere else: skipping the forearm there let it pop through the sleeve
-          // ... and on the armhole seam itself (sleeve + body welded) the cloth belongs to both sides:
-          // squeezed out of the armpit crease too, or a raised arm pushed through the underarm corner
-          if (this.pref && !this.junction?.[i] && SAME_LIMB[k] !== this.cpart[i] && (ARMS.has(k) || ARMS.has(this.pref[i]))) continue;
-          let bx = nx + cn[ix], by = ny + cn[ix + 1], bz = nz + cn[ix + 2];
-          const bl = Math.sqrt(bx * bx + by * by + bz * bz);
-          if (bl > 0.15) { bx /= bl; by /= bl; bz /= bl; x[ix] += pen * bx; x[ix + 1] += pen * by; x[ix + 2] += pen * bz; }
-          continue;
-        }
-        x[ix] += pen * nx; x[ix + 1] += pen * ny; x[ix + 2] += pen * nz;
         // surface displacement over this substep at the contact point (rest point r + pen * n_rest)
         const rx = _r[0] + pen * nl * gx, ry = _r[1] + pen * nl * gy, rz = _r[2] + pen * nl * gz;
         xform(M, o, rx, ry, rz, _q);
         const sx = _q[0], sy = _q[1], sz = _q[2];
         xform(Mp, o, rx, ry, rz, _q);
-        const ux = sx - _q[0], uy = sy - _q[1], uz = sz - _q[2];
+        const c = 8 * nc;
+        _c[c] = nx; _c[c + 1] = ny; _c[c + 2] = nz; _c[c + 3] = pen;
+        _c[c + 4] = sx - _q[0]; _c[c + 5] = sy - _q[1]; _c[c + 6] = sz - _q[2]; _c[c + 7] = k;
+        nc++;
+      }
+      if (!nc) { cpen[i] = 0; continue; }
+      // the most opposed pair
+      let a = 0, b = -1, dot = 1;
+      for (let q = 0; q < nc; q++) for (let r = q + 1; r < nc; r++) {
+        const dd = _c[8 * q] * _c[8 * r] + _c[8 * q + 1] * _c[8 * r + 1] + _c[8 * q + 2] * _c[8 * r + 2];
+        if (dd < dot) { dot = dd; a = q; b = r; }
+      }
+      if (b >= 0 && dot < this.C.oppose) {
+        this.pinched++;
+        const A = 8 * a, Bq = 8 * b, pa = _c[A + 3], pb = _c[Bq + 3];
+        // between an arm and the torso each layer stays on its own skin: the sleeve on the arm, the
+        // body panel on the torso (where the two skinned volumes overlap, the layer is tucked inside
+        // the other part, as cloth is tucked into a closed armpit); only the armhole seam, which
+        // belongs to both, takes the interface. Pushing a layer off both parts made the rim of the
+        // overlap a barrier: cloth could leave the armpit but never slide back in.
+        const ownL = this.pref && !this.junction?.[i] ? this.pref[i] : -1;
+        const ka0 = _c[A + 7], kb0 = _c[Bq + 7];
+        const oa = ownL >= 0 && (ka0 === ownL || SAME_LIMB[ka0] === ownL), ob = ownL >= 0 && (kb0 === ownL || SAME_LIMB[kb0] === ownL);
+        if (this.C.ownSide && oa !== ob && (ARMS.has(ka0) || ARMS.has(kb0))) _c[(oa ? Bq : A) + 3] = 0;
+        else if (dot < lock || this.C.medial) {
+          // gripped: onto the interface (equal depth in both), carried by the mean surface motion
+          this.gripped++;
+          let mx = _c[A] - _c[Bq], my = _c[A + 1] - _c[Bq + 1], mz = _c[A + 2] - _c[Bq + 2];
+          const ml = Math.sqrt(mx * mx + my * my + mz * mz);
+          mx /= ml; my /= ml; mz /= ml;
+          const dl = (pa - pb) / ml; // n_a . m = -n_b . m = ml / 2
+          x[ix] += dl * mx; x[ix + 1] += dl * my; x[ix + 2] += dl * mz;
+          // carried by its own side: a sleeve lies on the arm, a body panel on the torso, and the two
+          // layers slide on each other in the armpit (carried by the mean of both skins, the layers were
+          // dragged apart from their own cloth outside the pinch). The armhole seam belongs to both.
+          const own = this.pref && !this.junction?.[i] ? this.pref[i] : -1;
+          const isOwn = (k) => own >= 0 && (k === own || SAME_LIMB[k] === own);
+          const wa = isOwn(_c[A + 7]) && !isOwn(_c[Bq + 7]) ? 1 : isOwn(_c[Bq + 7]) && !isOwn(_c[A + 7]) ? 0 : 0.5, wb = 1 - wa;
+          const ux = wa * _c[A + 4] + wb * _c[Bq + 4], uy = wa * _c[A + 5] + wb * _c[Bq + 5], uz = wa * _c[A + 6] + wb * _c[Bq + 6];
+          // friction: the depth that counts is the skin offset on each side, not how far the two
+          // skinned volumes overlap (an artefact of the rig, not pressure: with it the cloth was welded in
+          // the armpit and edges across it stayed stretched x3)
+          const grip = Math.min(pa, thick) + Math.min(pb, thick);
+          if (mu > 0) {
+            const ex = x[ix] - p[ix] - ux, ey = x[ix + 1] - p[ix + 1] - uy, ez = x[ix + 2] - p[ix + 2] - uz;
+            const en = ex * mx + ey * my + ez * mz;
+            const tx = ex - en * mx, ty = ey - en * my, tz = ez - en * mz, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+            if (tl > 1e-12) { const f = Math.min(1, (mu * grip) / tl); x[ix] -= f * tx; x[ix + 1] -= f * ty; x[ix + 2] -= f * tz; }
+          }
+          contact[i] = 2; cpen[i] = grip; this.cpart[i] = _c[A + 7];
+          cn[ix] = mx; cn[ix + 1] = my; cn[ix + 2] = mz;
+          cvs[ix] = ux / dt; cvs[ix + 1] = uy / dt; cvs[ix + 2] = uz / dt;
+          continue;
+        }
+        else {
+          // open wedge: both constraints exactly (c = ka n_a + kb n_b with n_a . c = pa, n_b . c = pb)
+          const det = 1 - dot * dot;
+          let ka = (pa - dot * pb) / det, kb = (pb - dot * pa) / det;
+          if (ka < 0) { ka = 0; kb = pb; } else if (kb < 0) { kb = 0; ka = pa; }
+          _c[A + 3] = ka; _c[Bq + 3] = kb; // applied below as two pushes
+        }
+      }
+      for (let q = 0; q < nc; q++) {
+        const c = 8 * q, nx = _c[c], ny = _c[c + 1], nz = _c[c + 2], pen = _c[c + 3];
+        if (!(pen > 0)) continue;
+        x[ix] += pen * nx; x[ix + 1] += pen * ny; x[ix + 2] += pen * nz;
+        const ux = _c[c + 4], uy = _c[c + 5], uz = _c[c + 6];
         if (mu > 0) {
           const ex = x[ix] - p[ix] - ux, ey = x[ix + 1] - p[ix + 1] - uy, ez = x[ix + 2] - p[ix + 2] - uz;
           const en = ex * nx + ey * ny + ez * nz;
@@ -243,7 +317,7 @@ export class Collider {
           if (tl > 1e-12) { const f = Math.min(1, (mu * pen) / tl); x[ix] -= f * tx; x[ix + 1] -= f * ty; x[ix + 2] -= f * tz; }
         }
         if (pen > cpen[i] || !contact[i]) {
-          contact[i] = 1; cpen[i] = pen; this.cpart[i] = k;
+          contact[i] = 1; cpen[i] = pen; this.cpart[i] = _c[c + 7];
           cn[ix] = nx; cn[ix + 1] = ny; cn[ix + 2] = nz;
           cvs[ix] = ux / dt; cvs[ix + 1] = uy / dt; cvs[ix + 2] = uz / dt;
         }
@@ -260,15 +334,35 @@ export class Collider {
       const ix = 3 * i, nx = cn[ix], ny = cn[ix + 1], nz = cn[ix + 2];
       let rx = v[ix] - cvs[ix], ry = v[ix + 1] - cvs[ix + 1], rz = v[ix + 2] - cvs[ix + 2];
       const rn = rx * nx + ry * ny + rz * nz;
-      if (rn > 0) { // no restitution: the push-out moves the cloth with the surface, it does not throw it off
+      if (rn > 0 || contact[i] === 2) { // no restitution: the push-out moves the cloth with the surface, it does not throw it off (gripped: held from both sides)
         v[ix] -= rn * nx; v[ix + 1] -= rn * ny; v[ix + 2] -= rn * nz;
         rx -= rn * nx; ry -= rn * ny; rz -= rn * nz;
       }
-      const tx = rx - Math.min(rn, 0) * nx, ty = ry - Math.min(rn, 0) * ny, tz = rz - Math.min(rn, 0) * nz, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+      const hold = contact[i] === 2 ? 0 : Math.min(rn, 0);
+      const tx = rx - hold * nx, ty = ry - hold * ny, tz = rz - hold * nz, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
       if (tl < 1e-12) continue;
       const f = Math.min(1, (mu * cpen[i]) / dt / tl);
       v[ix] -= f * tx; v[ix + 1] -= f * ty; v[ix + 2] -= f * tz;
     }
+  }
+
+  /**
+   * Signed distance (cm, posed) of particle i at x[3i..] to the part in its first slot and that part's
+   * outward normal there (posed, unit) into out[0..2]. Returns 9 when no part is tracked / the field
+   * is not valid there.
+   */
+  probe(i, x, out) {
+    const S = this.C.slots, k = this.slotP[S * i];
+    if (k < 0) return 9;
+    const Mi = this.clusters.Mi, o = 12 * this.slotC[S * i];
+    xform(Mi, o, x[3 * i], x[3 * i + 1], x[3 * i + 2], _r);
+    const dr = sample(this.parts[k].grid, _r[0], _r[1], _r[2], _g);
+    const gl = Math.sqrt(_g[0] * _g[0] + _g[1] * _g[1] + _g[2] * _g[2]);
+    if (!(dr < this.parts[k].grid.band) || !(gl > 1e-6)) return 9;
+    let nx = Mi[o] * _g[0] + Mi[o + 4] * _g[1] + Mi[o + 8] * _g[2], ny = Mi[o + 1] * _g[0] + Mi[o + 5] * _g[1] + Mi[o + 9] * _g[2], nz = Mi[o + 2] * _g[0] + Mi[o + 6] * _g[1] + Mi[o + 10] * _g[2];
+    const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    out[0] = nx / nl; out[1] = ny / nl; out[2] = nz / nl;
+    return (dr * gl) / nl; // rest distance x |rest gradient| / |posed gradient| (as in measure)
   }
 
   /** Signed distance of every particle to the skin (min over its parts; 9 = nothing near) -> dmin. */

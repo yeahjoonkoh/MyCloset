@@ -131,8 +131,8 @@ export class Garment {
     const patch = (sh) => {
       Object.assign(sh.uniforms, cover);
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float gCover;\nvarying float vGCover;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGCover = gCover;');
+        .replace('#include <common>', '#include <common>\nattribute float gCover;\nattribute vec3 gFold;\nvarying float vGCover;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGCover = gCover;\ntransformed += gFold;'); // gFold: armpit corrective (cloth/fold.js), rest space
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float gCoverOn;\nuniform float gCoverMargin;\nvarying float vGCover;')
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (gCoverOn > 0.5 && vGCover > gCoverMargin) discard;');
@@ -141,11 +141,12 @@ export class Garment {
       const prev = mat.onBeforeCompile;
       const key = mat.customProgramCacheKey?.() ?? '';
       mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); patch(sh); };
-      mat.customProgramCacheKey = () => `${key}+garment-cover-v1`;
+      mat.customProgramCacheKey = () => `${key}+garment-cover-v2`;
       mat.needsUpdate = true;
     }
     const n = mesh.geometry.attributes.position.count;
     mesh.geometry.setAttribute('gCover', new THREE.BufferAttribute(new Float32Array(n).fill(-100), 1));
+    mesh.geometry.setAttribute('gFold', new THREE.BufferAttribute(new Float32Array(3 * n), 3));
   }
 
   /** Prepare a body mesh (after Jiggle.attach, which adds jiggleW / jiggleArm) and show its shirt. */
@@ -277,6 +278,20 @@ export class Garment {
 
   /** WP20: the stitched shirt's body cover field (null = nothing hidden while it is sewn). */
   setCoverOverride(cover) { this.coverOverride = cover; this._writeCover(); }
+
+  /**
+   * Armpit corrective from the live simulation (cloth/fold.js): rest-space displacement d (cm, 3 per
+   * entry of idx) of the body vertices idx; k = cm per model unit. null clears it (no simulation running).
+   */
+  setFold(idx, d = null, k = 1) {
+    const at = this.cur?.mesh.geometry.attributes.gFold;
+    if (!at) return;
+    if (!idx) { if (this.folded) { at.array.fill(0); at.needsUpdate = true; this.folded = false; } return; }
+    const a = at.array, s = 1 / k;
+    for (let q = 0; q < idx.length; q++) { const o = 3 * idx[q]; a[o] = d[3 * q] * s; a[o + 1] = d[3 * q + 1] * s; a[o + 2] = d[3 * q + 2] * s; }
+    at.needsUpdate = true;
+    this.folded = true;
+  }
 
   _writeCover() {
     if (!this.cur) return;

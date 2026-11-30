@@ -43,6 +43,7 @@ export class Stitched {
     this.waiters = [];
     this.live = new LiveClient({
       onReady: (info) => { this.liveInfo = info; this.liveReadyAt = performance.now(); this.onChange(); },
+      onFold: (d) => { if (this.liveInfo?.foldIdx && this.settled) this.garment.setFold(this.liveInfo.foldIdx, d, this.settled.k); },
       onStats: (st, fit) => this._liveStats(st, fit),
       onFail: (why) => this._fail(why),
     });
@@ -108,6 +109,7 @@ export class Stitched {
   /** Stop simulating; the cloth goes back to the settled rest drape (the next start dresses it again). */
   _pause() {
     this.live.stop();
+    this.garment.setFold(null);
     if (this.settled && !this.job) {
       this.cloth.setPositions(this.settled.x, this.settled.k);
       this.garment.setCoverOverride(this.settled.cover);
@@ -135,6 +137,7 @@ export class Stitched {
     clearTimeout(this.timer);
     const first = !this.settled && !this.job;
     this.live.stop(); // the cloth is hidden until the new drape is done (showSewing: it follows the body)
+    this.garment.setFold(null);
     if (this.settled && !this.job) this.cloth.setPositions(this.settled.x, this.settled.k);
     this.holdFrom = 0;
     if (!this.showSewing) this.garment.setCoverOverride(null); // the old cloth is hidden: no holes in the skin

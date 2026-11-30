@@ -155,7 +155,7 @@ BREAST = {"mag": (0.02, 0.30),       # cup-target magnitude / its 99th pct -> re
           "min": {"da": -0.007, "db": -0.003, "Rm": 0.06, "Rl": 0.06, "Ru": 0.08, "Rd": 0.06, "P": 0.006,
                   "n_up": 1.6, "n_low": 1.2, "m_up": 2.0, "m_low": 2.0, "low": (0.15, -0.75), "tilt": 0.0,
                   "sag": 0.0, "drape": 0.0, "keep_basis": False}}
-BREAST_RANGE = (8.0, 15.3, 28.0)     # min / Basis (measured) / max, cm
+BREAST_RANGE = (8.0, 13.1, 28.0)     # min / Basis (measured; 15.3 before the nipple step of 2026-12-01 closed the apex as a dome) / max, cm
 RANGES["female"]["breast"] = BREAST_RANGE
 RANGES["female"]["chest"] = (74, 95, 125)   # WP12: was 135 (a ribcage cannot plausibly reach it, see blender/README.md)
 MACRO_SMOOTH = 80   # diffusion iterations applied to masked macro displacement fields
@@ -855,6 +855,50 @@ class SealOp:
         return out
 
 
+# =========================================================================== nipples (2026-12-01)
+NIPPLE = {"r": 0.055,           # m on the scaled Basis: the surface within this distance of each nipple is refilled
+          "round": (0.055, 0.075),  # ... then blended with its Laplacian-smoothed self: full within the first distance, fading out at the second
+          "iters": 6}            # Laplacian steps of that blend (takes the rim of the fill out)
+
+
+class NippleOp:
+    """Female mannequin chest without nipple / areola relief (user request 2026-12-01).
+
+    1. The body vertices within NIPPLE["r"] of each nipple vertex are replaced by the bi-harmonic fill of
+       their surroundings (a thin-plate cap: no nipple, no areola edge). MakeHuman's breast runs up to the
+       nipple as a cone over the last ~2.5 cm (and the mesh is dense there, so Laplacian smoothing barely
+       moves it): the fill starts at 4.5 cm, on the dome's flank, and so closes it as a rounded dome
+       (a 3 cm fill continued the cone to a point).
+    2. A light Laplacian blend around it takes the rim of the fill out.
+    Applied to the Basis only. The key offsets are smooth fields over the breast and are left as they
+    are: refilling an offset field over the apex turned the designed breast dome of breast_max into a
+    cone (the fill continues the offset's slope at its rim linearly)."""
+
+    def __init__(self, body, Vfull, s):
+        Vs = s * np.asarray(Vfull, dtype=np.float64)[:NB]
+        i = body.fixed_idx["nipple"]
+        j = int(body.mirror[i])
+        d = np.minimum(np.linalg.norm(Vs - Vs[i], axis=1), np.linalg.norm(Vs - Vs[j], axis=1))
+        self.free = np.nonzero(d < NIPPLE["r"])[0]
+        self.m = 1.0 - smootherstep(NIPPLE["round"][0], NIPPLE["round"][1], d)
+        self.body = body
+        self.adj = body.adj
+        after = self.lin(Vs)
+        self.info = {"radiusCm": 100 * NIPPLE["r"], "vertices": int(len(self.free)), "roundedVertices": int((self.m > 0).sum()),
+                     "maxMoveCm": round(100 * float(np.linalg.norm(after - Vs, axis=1).max()), 3),
+                     "apexMoveCm": round(100 * float(np.linalg.norm(after[i] - Vs[i])), 3)}
+
+    def lin(self, W):
+        W = _bifill(W, self.free, self.adj)
+        return W + self.m[:, None] * (self.body.smooth(W, NIPPLE["iters"]) - W)
+
+    def apply(self, Vfull):
+        out = np.array(Vfull, dtype=np.float64)
+        out[:NB] = self.lin(out[:NB])
+        return out
+
+
+
 # =========================================================================== head width (round 3, WP8)
 def smootherstep(e0, e1, x):
     """C2 ramp (zero first and second derivative at both ends: no visible seam)."""
@@ -1021,7 +1065,11 @@ def build_basis(body):
     T = body.T
 
     def compose(macro_V, vals, s):
-        return floored(s * (macro_V + basis_offset(T, vals)))
+        V = s * (macro_V + basis_offset(T, vals))
+        if body.sex == "female":
+            # the nipple step (build_sex) lowers the bust tape by ~1 cm: the Basis is solved with it
+            V = NippleOp(body, V, 1.0).apply(V)
+        return floored(V)
 
     # --- 1. macro weight / muscle grid: pick the one that needs the smallest measure targets
     V0 = floored(body.macro_V(macro_info(sex)))
@@ -1588,7 +1636,7 @@ def thigh_contact(Vb, V, crotch_z, x0=0.012, xmin=0.003):
     return out
 
 
-def build_keys(body, pre, s, w, mu, face=None, head=None, only=None):
+def build_keys(body, pre, s, w, mu, face=None, head=None, only=None, nip=None):
     """Returns {key: final full-mesh positions (floored)} and per-key info. `pre` is the final Basis
     (round 6: head breadth calibrated, then sealed). With `face` (SealOp), every key offset field goes
     through the seal's linear map (SealOp.delta), so no key can reopen an eye or the mouth. With
@@ -2282,11 +2330,16 @@ def build_sex(sex, a, report):
     hcal = head.basis_info
     face = SealOp(body, pre, s)                 # round 6: sculpted-face mannequin head (sealed eyes / mouth / nostrils / ears)
     pre = face.apply(pre)
+    nip = None
+    if sex == "female":                         # 2026-12-01: no nipple / areola relief on the female mannequin
+        nip = NippleOp(body, pre, s)
+        pre = nip.apply(pre)
+        log("  nipples: %s" % json.dumps(nip.info))
     assert abs(pre[:NB, 2].max() - top0) < 1e-9, "head steps moved the top of the head"
     dep = pre[:NB, 2].max() - pre[:NB, 2]
     side = np.abs(pre[:NB, 0]) * s > 0.05                     # the sides of the skull, where the breadth is taken
     assert face.moved[(dep * s <= head.band[1] + 0.002) & side].max() < 1e-9, "sealing reaches the head-breadth band"
-    keys, kinfo, tape, base, pre, breast = build_keys(body, pre, s, binfo["macro"]["weight"], binfo["macro"]["muscle"], face, head)
+    keys, kinfo, tape, base, pre, breast = build_keys(body, pre, s, binfo["macro"]["weight"], binfo["macro"]["muscle"], face, head, nip=nip)
     Vb = floored(s * pre)
     hinfo = head.info(Vb)
     hinfo["basis"] = hcal
@@ -2327,7 +2380,7 @@ def build_sex(sex, a, report):
             "max": tape(key_V["legLength_max"])["height"] - stature}
     # contract checks (fail loudly)
     for sid in ids_of(sex):
-        assert abs(base[sid] - RANGES[sex][sid][1]) <= (0.1 if sid == "headWidth" else 1.0), "%s basis %s off" % (sex, sid)
+        assert abs(base[sid] - RANGES[sex][sid][1]) <= (0.1 if sid == "headWidth" else 1.0), "%s basis %s off: %.2f vs %.2f" % (sex, sid, base[sid], RANGES[sex][sid][1])
     for k, inf in kinfo.items():
         assert abs(inf["measured"] - inf["target"]) <= (0.2 if k.startswith("headWidth") else 1.5), \
             "%s key %s off: %s" % (sex, k, inf)

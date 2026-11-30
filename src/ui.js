@@ -291,6 +291,18 @@ export function createPanel({ panel: container, viewport }, h) {
 
   // ---- Body tab
   const sexSeg = segmented([['female', 'Female'], ['male', 'Male']], (id) => h.onSex(id), { label: 'Body type', cls: 'full' });
+  // skin colour swatches (h.skinTones: [{ id, label, color }]; color null = the model's own grey)
+  const skinBtns = new Map();
+  const skinRow = el('div', { className: 'skin-row', role: 'radiogroup', ariaLabel: 'Skin colour' }, (h.skinTones ?? []).map((t) => {
+    const b = el('button', { type: 'button', className: 'skin-sw', title: t.label, ariaLabel: t.label, role: 'radio', ariaChecked: 'false' });
+    b.style.background = t.color ?? '#cfcfcf';
+    b.addEventListener('click', () => { setSkin(t.id); h.onSkin?.(t.id); });
+    skinBtns.set(t.id, b);
+    return b;
+  }));
+  const setSkin = (id) => { for (const [k, b] of skinBtns) { b.classList.toggle('active', k === id); b.ariaChecked = String(k === id); } };
+  setSkin(h.skinTone ?? 'mannequin');
+  const skinField = el('div', { className: 'skin-field', hidden: !skinBtns.size }, [el('div', { className: 'skin-label', textContent: 'Skin colour' }), skinRow]);
   const basics = el('div', { className: 'basics' });
   const coach = el('div', { className: 'coach', hidden: true }, [
     svg(ICONS.sparkle, 'coach-ic'),
@@ -310,7 +322,7 @@ export function createPanel({ panel: container, viewport }, h) {
   tabPanels.get('body').append(
     el('div', { className: 'tp-scroll' }, [
       coach,
-      el('div', { className: 'card' }, [el('div', { className: 'card-title', textContent: 'Basics' }), sexSeg.node, basics]),
+      el('div', { className: 'card' }, [el('div', { className: 'card-title', textContent: 'Basics' }), sexSeg.node, basics, skinField]),
       el('div', { className: 'section-title' }, [el('span', { textContent: 'Measurements' }), el('span', { className: 'section-hint', textContent: 'cm' })]),
       groupsHost, warning, stature,
     ]),

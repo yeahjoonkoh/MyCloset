@@ -49,9 +49,9 @@
      "morphMin": "chest_min",
      "morphMax": "chest_max",
      "calibration": {
-      "measuredMin": 74.15,
-      "measuredDefault": 95.0,
-      "measuredMax": 124.95
+      "measuredMin": 74.11,
+      "measuredDefault": 94.99,
+      "measuredMax": 124.94
      }
     },
     {
@@ -171,27 +171,27 @@
      "label": "Breasts",
      "unit": "cm",
      "min": 8.0,
-     "default": 15.3,
+     "default": 13.1,
      "max": 28.0,
      "panelAfter": "chest",
      "kind": "morph",
      "morphMin": "breast_min",
      "morphMax": "breast_max",
      "calibration": {
-      "measuredMin": 8.04,
-      "measuredDefault": 15.33,
-      "measuredMax": 27.96
+      "measuredMin": 8.07,
+      "measuredDefault": 13.12,
+      "measuredMax": 27.9
      }
     }
    ],
    "landmarks": {
     "note": "glTF coordinates (Y up, metres, body faces +Z); heights in cm above the soles",
     "heightsCm": {
-     "chest": 119.29,
+     "chest": 118.54,
      "waist": 100.11,
      "hips": 86.69,
      "thigh": 74.5,
-     "underbust": 109.79
+     "underbust": 112.29
     },
     "shoulderJointHeightCm": 130.06,
     "upperArmPlane": {
@@ -208,9 +208,9 @@
     },
     "points": {
      "nipple": [
-      0.11009,
-      1.19295,
-      0.16781
+      0.1075,
+      1.1854,
+      0.16665
      ],
      "navel": [
       -0.00577,
@@ -261,7 +261,7 @@
      "depthCm": 10.12,
      "note": "round 6 / WP13: the band depths scale with this vertex's depth below the top of the head (top of the left ear) divided by depthCm, so the band follows the head-size keys"
     },
-    "breastFoldHeightCm": 111.29,
+    "breastFoldHeightCm": 113.79,
     "underbustNote": "WP12: the underbust tape lies on the Basis skin line at heightsCm.underbust (torso loop), breast = torso loop at the nipple's current height - that tape"
    },
    "build": {
@@ -275,16 +275,16 @@
       "proportions": 0.5,
       "height": 0.5
      },
-     "scale": 1.0044655942584044,
+     "scale": 1.0044655942584009,
      "modifiers": {
-      "shoulderWidth": -0.12263237633076836,
-      "chest": 0.27903626404817594,
-      "waist": 0.46525097967825296,
-      "hips": 0.15043038783485857,
-      "thigh": 0.08761630776187355,
-      "upperArm": 0.3286409979969535,
-      "armLength": 0.3949682043282821,
-      "legLength": 0.17460084132619977
+      "shoulderWidth": -0.12263237633077222,
+      "chest": 0.353756286604521,
+      "waist": 0.4652489161665047,
+      "hips": 0.1504303787589944,
+      "thigh": 0.08761634770436015,
+      "upperArm": 0.3286409979934519,
+      "armLength": 0.39496820432828594,
+      "legLength": 0.17460084132623074
      }
     },
     "face": {
@@ -337,7 +337,7 @@
        "esc": 0.15
       }
      },
-     "treatedVertices": 1685,
+     "treatedVertices": 1687,
      "eyeball": {
       "centre": [
        0.0304,
@@ -360,7 +360,7 @@
       "contactForwardMm": 4.54
      },
      "nostril": {
-      "vertices": 233,
+      "vertices": 235,
       "rings": 6
      },
      "earCanal": {
@@ -381,32 +381,32 @@
       "torso/torso-scale-horiz-incr": 0.2213
      },
      "chest_min": {
-      "torso/measure-underbust-circ-decr": 1.4612,
-      "torso/torso-scale-depth-decr": 0.8767,
-      "thin[chestFront]": 4.3836
+      "torso/measure-underbust-circ-decr": 1.4215,
+      "torso/torso-scale-depth-decr": 0.8529,
+      "thin[chestFront]": 4.2644
      },
      "chest_max": {
-      "ribcage [WP14 width + depth]": 0.8464
+      "ribcage [WP14 width + depth]": 0.8365
      },
      "waist_min": {
-      "torso/measure-waist-circ-decr": 1.3035,
-      "stomach/stomach-pregnant-decr": 0.9125,
-      "thin[waist]": 2.6071
+      "torso/measure-waist-circ-decr": 1.306,
+      "stomach/stomach-pregnant-decr": 0.9142,
+      "thin[waist]": 2.6119
      },
      "waist_max": {
-      "torso/measure-waist-circ-incr": 1.3554,
-      "stomach/stomach-pregnant-incr": 0.9487,
-      "fat[waist]": 2.7107
+      "torso/measure-waist-circ-incr": 1.3579,
+      "stomach/stomach-pregnant-incr": 0.9505,
+      "fat[waist]": 2.7158
      },
      "hips_min": {
-      "torso/measure-hips-circ-decr": 1.1275,
-      "buttocks/buttocks-volume-decr": 1.1275,
-      "thin[hips]": 2.2549
+      "torso/measure-hips-circ-decr": 1.1273,
+      "buttocks/buttocks-volume-decr": 1.1273,
+      "thin[hips]": 2.2546
      },
      "hips_max": {
-      "torso/measure-hips-circ-incr": 1.0813,
-      "buttocks/buttocks-volume-incr": 1.0813,
-      "fat[hips]": 2.7032
+      "torso/measure-hips-circ-incr": 1.0819,
+      "buttocks/buttocks-volume-incr": 1.0819,
+      "fat[hips]": 2.7048
      },
      "thigh_min": {
       "legs/measure-thigh-circ-decr": 0.7656,
@@ -417,14 +417,14 @@
       "fat[thigh]": 5.3849
      },
      "upperArm_min": {
-      "arms/measure-upperarm-circ-decr": 0.5982,
-      "arms/l-upperarm-fat-decr": 0.426,
-      "thin[upperArm]": 0.7477
+      "arms/measure-upperarm-circ-decr": 0.5985,
+      "arms/l-upperarm-fat-decr": 0.4262,
+      "thin[upperArm]": 0.747
      },
      "upperArm_max": {
-      "arms/measure-upperarm-circ-incr": 0.7914,
-      "arms/l-upperarm-fat-incr": 0.7914,
-      "fat[upperArm]": 2.6381
+      "arms/measure-upperarm-circ-incr": 0.7918,
+      "arms/l-upperarm-fat-incr": 0.7918,
+      "fat[upperArm]": 2.6395
      },
      "armLength_min": {
       "arms/measure-upperarm-length-decr": 1.126,
@@ -449,17 +449,17 @@
       "uniform head scale up [pivot, jaw-plane blend]": 0.1149
      },
      "breast_min": {
-      "breast design min [WP14]": 0.7691
+      "breast design min [WP14]": 0.5877
      },
      "breast_max": {
-      "breast design max [WP14, P 10.3 cm]": 0.9979
+      "breast design max [WP14, P 10.8 cm]": 0.9938
      }
     },
     "keyEffectCm": {
      "shoulderWidth_min": {
       "height": 0.0,
       "shoulderWidth": -7.08,
-      "chest": -4.09,
+      "chest": -3.8,
       "waist": -1.52,
       "hips": 0.0,
       "thigh": 0.0,
@@ -467,12 +467,12 @@
       "armLength": -0.12,
       "legLength": 0.0,
       "headWidth": 0.0,
-      "breast": -2.81
+      "breast": -1.78
      },
      "shoulderWidth_max": {
       "height": 0.0,
       "shoulderWidth": 10.82,
-      "chest": 6.29,
+      "chest": 5.5,
       "waist": -0.07,
       "hips": 0.0,
       "thigh": 0.0,
@@ -480,90 +480,90 @@
       "armLength": 0.36,
       "legLength": 0.0,
       "headWidth": 0.0,
-      "breast": 4.72
+      "breast": 2.87
      },
      "chest_min": {
       "height": -0.0,
-      "shoulderWidth": 0.32,
-      "chest": -20.85,
-      "waist": -8.25,
-      "hips": -3.65,
-      "thigh": -0.86,
-      "upperArm": -0.51,
+      "shoulderWidth": 0.33,
+      "chest": -20.88,
+      "waist": -8.11,
+      "hips": -3.6,
+      "thigh": -0.84,
+      "upperArm": -0.5,
       "armLength": 0.22,
       "legLength": 0.25,
       "headWidth": 0.0,
-      "breast": -2.42
+      "breast": -1.58
      },
      "chest_max": {
       "height": 0.0,
-      "shoulderWidth": 0.37,
+      "shoulderWidth": 0.3,
       "chest": 29.95,
-      "waist": 8.28,
-      "hips": 0.24,
+      "waist": 7.86,
+      "hips": 0.21,
       "thigh": 0.0,
-      "upperArm": -0.56,
+      "upperArm": -0.57,
       "armLength": -0.0,
       "legLength": -0.0,
       "headWidth": 0.0,
-      "breast": 4.99
+      "breast": 2.32
      },
      "waist_min": {
       "height": 0.0,
       "shoulderWidth": -0.04,
-      "chest": -5.21,
+      "chest": -5.67,
       "waist": -27.87,
-      "hips": -8.7,
-      "thigh": -1.44,
+      "hips": -8.65,
+      "thigh": -1.41,
       "upperArm": -0.07,
       "armLength": 0.01,
-      "legLength": 0.17,
+      "legLength": 0.16,
       "headWidth": 0.0,
-      "breast": 15.81
+      "breast": 10.8
      },
      "waist_max": {
       "height": 0.0,
-      "shoulderWidth": -0.94,
-      "chest": 8.36,
+      "shoulderWidth": -0.95,
+      "chest": 10.33,
       "waist": 49.03,
       "hips": 25.4,
-      "thigh": 1.44,
-      "upperArm": 0.07,
+      "thigh": 1.41,
+      "upperArm": 0.06,
       "armLength": -0.01,
       "legLength": -0.16,
       "headWidth": 0.0,
-      "breast": -24.47
+      "breast": -15.73
      },
      "hips_min": {
       "height": -0.0,
       "shoulderWidth": -0.0,
-      "chest": -0.72,
-      "waist": -8.99,
+      "chest": -0.76,
+      "waist": -8.86,
       "hips": -21.77,
-      "thigh": -6.98,
+      "thigh": -7.0,
       "upperArm": -0.0,
       "armLength": 0.0,
       "legLength": 0.44,
       "headWidth": 0.0,
-      "breast": 3.11
+      "breast": 1.99
      },
      "hips_max": {
       "height": 0.0,
       "shoulderWidth": 0.0,
-      "chest": 1.77,
-      "waist": 14.51,
+      "chest": 1.88,
+      "waist": 14.27,
       "hips": 37.77,
-      "thigh": 13.11,
+      "thigh": 13.14,
       "upperArm": 0.0,
       "armLength": -0.0,
-      "legLength": -0.34,
+      "legLength": -0.35,
       "headWidth": 0.0,
-      "breast": -5.24
+      "breast": -3.42
      },
      "thigh_min": {
       "height": -0.0,
       "shoulderWidth": -0.0,
-      "chest": -0.01,
+      "chest": -0.02,
       "waist": -4.88,
       "hips": -14.99,
       "thigh": -17.21,
@@ -571,12 +571,12 @@
       "armLength": 0.0,
       "legLength": 1.02,
       "headWidth": 0.0,
-      "breast": 0.59
+      "breast": 0.31
      },
      "thigh_max": {
       "height": 0.0,
       "shoulderWidth": 0.0,
-      "chest": 0.04,
+      "chest": 0.05,
       "waist": 9.82,
       "hips": 23.92,
       "thigh": 24.0,
@@ -584,12 +584,12 @@
       "armLength": -0.0,
       "legLength": -2.02,
       "headWidth": 0.0,
-      "breast": -1.39
+      "breast": -0.75
      },
      "upperArm_min": {
       "height": -0.0,
       "shoulderWidth": -1.93,
-      "chest": -0.78,
+      "chest": -0.83,
       "waist": -0.01,
       "hips": -0.0,
       "thigh": -0.0,
@@ -597,12 +597,12 @@
       "armLength": -0.12,
       "legLength": 0.0,
       "headWidth": 0.0,
-      "breast": -0.56
+      "breast": -0.48
      },
      "upperArm_max": {
       "height": 0.0,
       "shoulderWidth": 8.4,
-      "chest": 2.73,
+      "chest": 2.76,
       "waist": 0.04,
       "hips": 0.0,
       "thigh": 0.0,
@@ -610,7 +610,7 @@
       "armLength": 0.56,
       "legLength": -0.0,
       "headWidth": 0.0,
-      "breast": 2.0
+      "breast": 1.63
      },
      "armLength_min": {
       "height": 0.0,
@@ -641,12 +641,12 @@
      "legLength_min": {
       "height": -15.64,
       "shoulderWidth": -27.65,
-      "chest": -15.7,
-      "waist": 0.97,
+      "chest": -9.39,
+      "waist": 1.2,
       "hips": -19.29,
       "thigh": 13.92,
-      "upperArm": 87.74,
-      "armLength": -0.0,
+      "upperArm": 87.82,
+      "armLength": 0.0,
       "legLength": -15.0,
       "headWidth": 0.0,
       "breast": -0.0
@@ -654,12 +654,12 @@
      "legLength_max": {
       "height": 18.23,
       "shoulderWidth": 29.81,
-      "chest": -10.49,
+      "chest": -9.31,
       "waist": 19.04,
       "hips": -43.48,
       "thigh": -9.51,
       "upperArm": -5.8,
-      "armLength": -0.0,
+      "armLength": 0.0,
       "legLength": 18.0,
       "headWidth": 0.0,
       "breast": 0.0
@@ -693,7 +693,7 @@
      "breast_min": {
       "height": 0.0,
       "shoulderWidth": 0.0,
-      "chest": -7.29,
+      "chest": -5.05,
       "waist": 0.0,
       "hips": 0.0,
       "thigh": 0.0,
@@ -701,12 +701,12 @@
       "armLength": 0.0,
       "legLength": 0.0,
       "headWidth": 0.0,
-      "breast": -7.29
+      "breast": -5.05
      },
      "breast_max": {
       "height": 0.0,
       "shoulderWidth": 0.0,
-      "chest": 12.3,
+      "chest": 14.92,
       "waist": 0.0,
       "hips": 0.0,
       "thigh": 0.0,
@@ -714,7 +714,7 @@
       "armLength": 0.0,
       "legLength": 0.0,
       "headWidth": 0.0,
-      "breast": 12.62
+      "breast": 14.78
      }
     },
     "headWidth": {
@@ -738,7 +738,7 @@
      "jawPlane": {
       "menton": [
        0.0,
-       1.42429,
+       1.42428,
        0.12037
       ],
       "nape": [
@@ -782,20 +782,20 @@
        0.08
       ],
       "chest_min": [
-       -0.34,
+       -0.33,
        1.0
       ],
       "waist_max": [
-       9.39,
-       -0.45
+       9.37,
+       -0.42
       ],
       "waist_min": [
-       -0.17,
+       -0.15,
        5.25
       ],
       "hips_max": [
-       3.42,
-       -0.04
+       3.34,
+       -0.03
       ],
       "breast_min": [
        0.0,
@@ -846,7 +846,7 @@
     "wp12": {
      "isolation": {
       "breast_min": {
-       "maxMoveCm": 3.39,
+       "maxMoveCm": 2.56,
        "maxMoveOutsideMaskCm": 0.0,
        "maxHelperMoveCm": 0.0,
        "backMoveCm": [
@@ -863,7 +863,7 @@
        }
       },
       "breast_max": {
-       "maxMoveCm": 6.31,
+       "maxMoveCm": 7.38,
        "maxMoveOutsideMaskCm": 0.0,
        "maxHelperMoveCm": 0.0,
        "backMoveCm": [
@@ -982,16 +982,16 @@
      },
      "range": [
       8.0,
-      15.3,
+      13.1,
       28.0
      ],
-     "underbustHeightCm": 109.79,
-     "breastFoldHeightCm": 111.29,
-     "maskVertices": 923,
+     "underbustHeightCm": 112.29,
+     "breastFoldHeightCm": 113.79,
+     "maskVertices": 860,
      "reliefVertices": 490,
      "wp14": {
-      "maxProjectionCm": 10.28,
-      "basisBreastHeightCm": 5.22
+      "maxProjectionCm": 10.78,
+      "basisBreastHeightCm": 4.45
      },
      "chestRange": "female chest max lowered 135 -> 125 cm (WP12; ribcage-only bust, see blender/README.md)",
      "note": "breast = bust at the current nipple height - underbust (tape on the Basis underbust skin line, 1.5 cm below the inframammary fold); breast keys move only vertices inside the breast mask; female chest keys are the ribcage / torso control"
@@ -1025,8 +1025,8 @@
       "parent": "Spine",
       "head": [
        0.0,
-       1.11704,
-       0.01204
+       1.11665,
+       0.0113
       ]
      },
      {
@@ -1042,7 +1042,7 @@
       "name": "Neck",
       "parent": "Spine2",
       "head": [
-       0.0,
+       -0.0,
        1.3838,
        -0.00125
       ]
@@ -1232,8 +1232,8 @@
       "parent": "Spine2",
       "head": [
        -0.05219,
-       1.36214,
-       0.01009
+       1.36219,
+       0.01005
       ]
      },
      {
@@ -1756,7 +1756,7 @@
        0.0
       ],
       [
-       -0.0,
+       0.0,
        0.0,
        0.0
       ],
@@ -1999,47 +1999,47 @@
      "chest_min": [
       [
        0.00031,
-       0.00362,
-       0.00258
+       0.00355,
+       0.0026
       ],
       [
        0.0,
-       -0.01219,
-       0.00803
+       -0.01199,
+       0.00788
       ],
       [
        0.0,
-       0.00812,
-       -0.0006
+       0.00799,
+       -0.00058
       ],
       [
        0.0,
-       0.00265,
-       0.00709
+       0.0026,
+       0.0069
       ],
       [
        0.0,
-       0.00172,
-       0.00593
+       0.00168,
+       0.00578
       ],
       [
-       -0.00027,
-       4e-05,
-       0.00255
+       -0.00026,
+       6e-05,
+       0.0025
       ],
       [
-       -0.00259,
-       0.00048,
-       0.00181
+       -0.00252,
+       0.00047,
+       0.00176
       ],
       [
-       0.00108,
-       0.00268,
+       0.00106,
+       0.00262,
        -0.00014
       ],
       [
        3e-05,
-       0.00079,
+       0.00078,
        -6e-05
       ],
       [
@@ -2124,17 +2124,17 @@
       ],
       [
        9e-05,
-       -0.0013,
-       -0.00088
+       -0.00125,
+       -0.00076
       ],
       [
-       -0.00108,
-       0.00268,
+       -0.00106,
+       0.00262,
        -0.00014
       ],
       [
        -3e-05,
-       0.00079,
+       0.00078,
        -6e-05
       ],
       [
@@ -2218,9 +2218,9 @@
        0.0
       ],
       [
-       -0.00283,
-       0.00099,
-       -0.00065
+       -0.00277,
+       0.00097,
+       -0.00064
       ],
       [
        4e-05,
@@ -2238,9 +2238,9 @@
        -0.0
       ],
       [
-       0.00283,
-       0.00099,
-       -0.00065
+       0.00277,
+       0.00097,
+       -0.00064
       ],
       [
        -4e-05,
@@ -2260,7 +2260,7 @@
      ],
      "chest_max": [
       [
-       -0.00066,
+       -0.00069,
        0.0,
        0.0
       ],
@@ -2272,7 +2272,7 @@
       [
        0.0,
        0.0,
-       0.00187
+       0.0019
       ],
       [
        0.0,
@@ -2523,42 +2523,42 @@
      "waist_min": [
       [
        0.00162,
-       -0.00039,
-       0.02269
+       -0.00041,
+       0.02275
       ],
       [
        0.0,
-       -0.00835,
+       -0.00832,
        0.01256
       ],
       [
        0.0,
-       0.00307,
+       0.00298,
        0.00446
       ],
       [
        0.0,
-       0.00067,
+       0.00065,
        0.0
       ],
       [
        0.0,
-       3e-05,
+       2e-05,
        1e-05
       ],
       [
-       -1e-05,
+       -0.0,
        -1e-05,
        2e-05
       ],
       [
-       1e-05,
+       0.0,
        3e-05,
        0.0
       ],
       [
-       8e-05,
-       0.00019,
+       7e-05,
+       0.00018,
        -1e-05
       ],
       [
@@ -2648,12 +2648,12 @@
       ],
       [
        1e-05,
-       -3e-05,
-       0.00015
+       -2e-05,
+       0.00013
       ],
       [
-       -8e-05,
-       0.00019,
+       -7e-05,
+       0.00018,
        -1e-05
       ],
       [
@@ -2742,9 +2742,9 @@
        0.0
       ],
       [
-       -0.00178,
+       -0.00176,
        0.00062,
-       -0.00041
+       -0.0004
       ],
       [
        0.0,
@@ -2762,9 +2762,9 @@
        -0.0
       ],
       [
-       0.00178,
+       0.00176,
        0.00062,
-       -0.00041
+       -0.0004
       ],
       [
        -0.0,
@@ -2784,19 +2784,19 @@
      ],
      "waist_max": [
       [
-       -0.00325,
+       -0.00324,
        0.00564,
-       -0.04155
+       -0.0416
       ],
       [
        0.0,
-       0.01168,
-       -0.0075
+       0.01164,
+       -0.00752
       ],
       [
        0.0,
-       -0.0091,
-       -0.01029
+       -0.00892,
+       -0.01019
       ],
       [
        0.0,
@@ -2810,8 +2810,8 @@
       ],
       [
        1e-05,
-       3e-05,
-       -7e-05
+       2e-05,
+       -6e-05
       ],
       [
        0.0,
@@ -2910,8 +2910,8 @@
       ],
       [
        -4e-05,
-       -0.0,
-       -0.00069
+       -1e-05,
+       -0.00061
       ],
       [
        -3e-05,
@@ -3004,7 +3004,7 @@
        0.0
       ],
       [
-       -0.00187,
+       -0.00185,
        0.00028,
        0.0
       ],
@@ -3024,7 +3024,7 @@
        0.0
       ],
       [
-       0.00187,
+       0.00185,
        0.00028,
        0.0
       ],
@@ -3046,23 +3046,23 @@
      ],
      "hips_min": [
       [
-       -0.00038,
-       0.00132,
-       -0.00322
+       -0.00039,
+       0.00135,
+       -0.00335
       ],
       [
        0.0,
-       -0.00425,
-       0.00233
+       -0.00416,
+       0.00228
       ],
       [
        0.0,
-       0.00043,
-       0.00036
+       0.00039,
+       0.00034
       ],
       [
        0.0,
-       0.00011,
+       0.0001,
        0.0
       ],
       [
@@ -3173,7 +3173,7 @@
       [
        0.0,
        -0.0,
-       1e-05
+       0.0
       ],
       [
        -1e-05,
@@ -3266,7 +3266,7 @@
        0.0
       ],
       [
-       -0.00239,
+       -0.0024,
        0.00084,
        -0.00055
       ],
@@ -3286,7 +3286,7 @@
        -0.0
       ],
       [
-       0.00239,
+       0.0024,
        0.00084,
        -0.00055
       ],
@@ -3308,19 +3308,19 @@
      ],
      "hips_max": [
       [
-       0.00059,
-       0.00261,
-       0.00271
+       0.00063,
+       0.00253,
+       0.00322
       ],
       [
        0.0,
-       0.00696,
-       0.00036
+       0.00682,
+       0.00035
       ],
       [
        0.0,
-       -0.00198,
-       -0.00179
+       -0.00183,
+       -0.00167
       ],
       [
        0.0,
@@ -3528,7 +3528,7 @@
        0.0
       ],
       [
-       -0.0029,
+       -0.00292,
        0.00044,
        0.0
       ],
@@ -3548,7 +3548,7 @@
        0.0
       ],
       [
-       0.0029,
+       0.00292,
        0.00044,
        0.0
       ],
@@ -4105,8 +4105,8 @@
       ],
       [
        0.0,
-       0.00119,
-       2e-05
+       0.0012,
+       1e-05
       ],
       [
        0.0,
@@ -4221,7 +4221,7 @@
       [
        5e-05,
        -0.00016,
-       -0.0001
+       -0.00011
       ],
       [
        -0.00022,
@@ -4362,13 +4362,13 @@
       ],
       [
        0.0,
-       0.00017,
+       0.00018,
        1e-05
       ],
       [
        0.0,
-       -0.00451,
-       0.00056
+       -0.00461,
+       0.00065
       ],
       [
        0.0,
@@ -4383,7 +4383,7 @@
       [
        0.0001,
        0.00027,
-       -0.00025
+       -0.00024
       ],
       [
        1e-05,
@@ -4483,7 +4483,7 @@
       [
        -0.00022,
        0.00012,
-       -0.00053
+       -0.00051
       ],
       [
        -0.00026,

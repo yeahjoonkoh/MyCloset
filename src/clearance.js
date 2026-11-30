@@ -8,8 +8,9 @@
 //   depth) grid holding the outermost |x| per cell; the arm's own vertices (mid upper arm down to
 //   the fingertips) must stay outside that silhouette (forearm / hand by `gapCm`, upper arm by
 //   `upperGapCm`). The smallest extra angle that achieves this is found by regula falsi per sampled
-//   phase, giving a per-clip curve over the clip time; 0 wherever the clip's own hang is already
-//   clear (basis and slim bodies are therefore unchanged).
+//   phase and arm; each arm gets the largest as one steady angle per clip; 0 where the clip's own
+//   hang is already clear (basis and slim bodies are therefore unchanged). The fit is always against
+//   the skin: a worn garment is simulated cloth that the arm pushes aside, not an obstacle.
 
 import * as THREE from 'three';
 import { Animator } from './animation.js';
@@ -51,18 +52,20 @@ export function clearanceAngles(basis, m, c = CLEARANCE) {
 
 const Y0 = -0.1, Z0 = -0.6, NY = 170, NZ = 90; // grid: y -0.1..2.45 m, z -0.6..0.75 m at 1.5 cm
 
-/** Smallest angle in [0, max] with g(angle) >= 0 (g increasing): bracket, then regula falsi. */
+/**
+ * Smallest angle in [0, max] with g(angle) >= 0 (g increasing): bracket, then bisection. (Regula
+ * falsi stalled at the upper bracket end: g is a step-like function of the angle on the silhouette
+ * grid, so the answers came out as 3 / 6 / 12 degrees, up to twice the need.)
+ */
 function solveAngle(g, max) {
-  let a = 0, fa = g(0);
-  if (fa >= 0) return 0;
+  let a = 0;
+  if (g(0) >= 0) return 0;
   let b = 3 * DEG, fb = g(b);
-  while (fb < 0 && b < max) { a = b; fa = fb; b = Math.min(max, b * 2); fb = g(b); }
+  while (fb < 0 && b < max) { a = b; b = Math.min(max, b * 2); fb = g(b); }
   if (fb < 0) return max;
-  let side = 0;
-  for (let it = 0; it < 8 && b - a > 0.05 * DEG; it++) { // Illinois variant
-    const x = b - (fb * (b - a)) / (fb - fa);
-    const fx = g(x);
-    if (fx < 0) { a = x; fa = fx; if (side === -1) fb /= 2; side = -1; } else { b = x; fb = fx; if (side === 1) fa /= 2; side = 1; }
+  for (let it = 0; it < 7 && b - a > 0.05 * DEG; it++) {
+    const x = 0.5 * (a + b);
+    if (g(x) < 0) a = x; else b = x;
   }
   return b;
 }
@@ -158,12 +161,11 @@ export class ArmFit {
   }
 
   /**
-   * Fit the outward arm angle of every clip for the current body, per sampled phase. The needed
-   * angles are max-filtered and blurred over neighbouring phases (so they never drop below the
-   * need) and the animator interpolates them periodically over the clip time: the arms move out
-   * only where the clip brings them against the body (e.g. the forward swing past the bust).
+   * Fit the outward arm angle of every clip for the current body: per arm, the need at each sampled
+   * phase, and the largest of them as that arm's steady angle for the clip (a constant offset adds
+   * no motion of its own; the animator fades it out as the arm rises).
    * @param {string[]|null} clips  clip names to fit (default all; the viewer passes the current sex's)
-   * @returns {Record<string, { duration: number, rad: number[] }>} clip name -> per-phase radians
+   * @returns {Record<string, { duration: number, sides: number[] }>} clip name -> [left, right] radians
    */
   fit({ mesh, skel, rest, heads, leg, scale, clips = null }) {
     const p = this._prepare(mesh, skel);
@@ -176,23 +178,26 @@ export class ArmFit {
     for (const id of clips ?? Object.keys(p.sampler.clips)) { // only the shown body's clips
       const duration = p.sampler.clips[id].duration;
       const n = this.c.samples;
-      const need = [];
-      const at = [];
+      const need = [[], []]; // [left, right] per sampled phase
+      const at = [[], []];
       for (let f = 0; f < n; f++) {
         const t = (f / n) * duration;
-        p.sampler.setBody(hips, { arm: 0, leg });
+        p.sampler.setBody(hips, { arm: 0, leg }, { blend: false });
         const grid = this._obstacle(p, rest, id, t, 0);
-        const g = (th) => this._minGap(p, rest, id, [t], [grid], hips, leg, th, gap);
-        need.push(solveAngle(g, max));
-        at.push(this.arg);
+        for (let s = 0; s < 2; s++) {
+          const g = (th) => this._minGap(p, rest, id, [t], [grid], hips, leg, th, gap, s);
+          need[s].push(solveAngle(g, max));
+          at[s].push(this.arg);
+        }
       }
-      const wide = need.map((_, k) => Math.max(need[(k + n - 1) % n], need[k], need[(k + 1) % n]));
-      const rad = wide.map((_, k) => (wide[(k + n - 1) % n] + 2 * wide[k] + wide[(k + 1) % n]) / 4);
-      out[id] = { duration, rad };
+      // one steady angle per clip and arm: the largest the clip needs anywhere. A curve over the clip
+      // time (the old fit) dipped and recovered every stride: motion the clip does not have.
+      const sides = need.map((a) => Math.max(...a));
+      out[id] = { duration, sides };
       const deg = (r) => Math.round((r / DEG) * 100) / 100;
-      this.last[id] = { maxDeg: deg(Math.max(...rad)), meanDeg: deg(rad.reduce((s, r) => s + r, 0) / n), deg: rad.map(deg), need: need.map(deg), at };
+      this.last[id] = { maxDeg: deg(Math.max(...sides)), sides: sides.map(deg), need: need.map((a) => a.map(deg)), at };
     }
-    p.sampler.setBody(hips, { arm: 0, leg });
+    p.sampler.setBody(hips, { arm: 0, leg }, { blend: false });
     return out;
   }
 
@@ -228,15 +233,16 @@ export class ArmFit {
     return [L, R];
   }
 
-  /** Smallest (arm |x| - silhouette |x| - target gap) over the arm vertices of both sides and phases. */
-  _minGap(p, rest, id, times, grids, hips, leg, theta, gap) {
-    p.sampler.setBody(hips, { arm: theta, leg });
+  /** Smallest (arm |x| - silhouette |x| - target gap) over the arm vertices of both sides (or side `only`: 0 left, 1 right) and phases. */
+  _minGap(p, rest, id, times, grids, hips, leg, theta, gap, only = -1) {
+    p.sampler.setBody(hips, { arm: theta, leg }, { blend: false });
     const cell = this.c.cellM;
     const v = [0, 0, 0];
     let min = Infinity;
     times.forEach((t, f) => {
       this._pose(p, id, t);
       for (const [s, side] of [[0, 'Left'], [1, 'Right']]) {
+        if (only >= 0 && s !== only) continue;
         const g = grids[f][s];
         const sign = s === 0 ? 1 : -1;
         const { idx, low } = p.sides[side];

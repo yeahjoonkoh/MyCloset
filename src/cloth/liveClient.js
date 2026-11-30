@@ -16,6 +16,10 @@ import * as THREE from 'three';
 // interpolates between two simulated frames; the cloth is drawn on the current pose, so it stays on
 // the body and only its own swing is shown 50 ms late (no change to the simulation).
 const DELAY = 3 / 60;
+// ... and more when the simulation is slower than the display (thick fabric, a slow or busy machine):
+// frames then arrive older and further apart, and a fixed 50 ms again left nothing to interpolate
+// towards. The delay follows the measured age of a frame on arrival plus the gap between frames.
+const DELAY_MAX = 0.3;
 const RING = 6;
 const _m = new THREE.Matrix4();
 
@@ -57,6 +61,7 @@ export class LiveClient {
     worker.postMessage({ type: 'live-start', job, SI: skin.SI, SW: skin.SW, names, heads: hd,
       skin: { index: Uint16Array.from(g.skinIndex.array), weight: Float32Array.from(g.skinWeight.array) }, opt });
     this.active = true; this.ready = false; this.inflight = false; this.tele = true;
+    this.delay = DELAY; this.age = 0; this.gap = 1 / 60; this.lastT = -Infinity;
   }
 
   stop() {
@@ -100,7 +105,10 @@ export class LiveClient {
     this.T += dt;
     if (this.qa) return;
     if (!this.inflight) this._send(); else this.pending = true;
-    this._display(this.T - DELAY);
+    // slew towards the wanted delay (no jump in what is shown): at most 10 % of real time
+    const want = Math.min(DELAY_MAX, Math.max(DELAY, this.age + this.gap + 1 / 120));
+    this.delay += Math.max(-0.1 * dt, Math.min(0.1 * dt, want - this.delay));
+    this._display(this.T - this.delay);
   }
 
   _display(Tr) {
@@ -144,7 +152,14 @@ export class LiveClient {
       for (const f of this.ring) if (f.T < old.T) old = f;
       old.u.set(m.u); old.T = m.T;
       this.recycle = m.u;
+      if (m.T > this.lastT) {
+        const age = Math.max(0, this.T - m.T), gap = Math.min(0.5, m.T - this.lastT);
+        this.age += 0.2 * (age - this.age);
+        if (Number.isFinite(gap)) this.gap = Math.max(gap, this.gap + 0.2 * (gap - this.gap)); // rises at once, falls slowly
+        this.lastT = m.T;
+      }
     }
+    if (m.fold) this.h.onFold?.(m.fold);
     if (m.stats) {
       this.stats = m.stats;
       this.h.onStats?.(m.stats, m.fit);

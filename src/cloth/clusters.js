@@ -8,6 +8,7 @@
 // skinning) matrix M, its inverse Mi and the previous substep's M / Mi (for surface velocities).
 
 export const QUANT = 16;
+const PAIRS = 4096; // pair clusters at most (ClusterSet.pair)
 
 /** Inverse of a 3x4 affine matrix A (offset a) into B (offset b). Returns false if singular. */
 export function invert34(A, a, B, b) {
@@ -130,21 +131,54 @@ export class ClusterSet {
     this.bi = new Int32Array(3 * C);
     this.bw = new Float64Array(3 * C);
     this.list.forEach((q, c) => q.forEach(([b, n], k) => { this.bi[3 * c + k] = b; this.bw[3 * c + k] = n / QUANT; }));
-    this.M = new Float64Array(12 * C);
-    this.Mi = new Float64Array(12 * C);
-    this.Mp = new Float64Array(12 * C);
-    this.Mpi = new Float64Array(12 * C);
+    // room for pair clusters (pair()): the mean of two clusters, made on demand
+    const N = C + PAIRS;
+    this.base = C;
+    this.pa = new Int32Array(PAIRS); this.pb = new Int32Array(PAIRS);
+    this.pairs = new Map();
+    this.M = new Float64Array(12 * N);
+    this.Mi = new Float64Array(12 * N);
+    this.Mp = new Float64Array(12 * N);
+    this.Mpi = new Float64Array(12 * N);
     return this;
+  }
+
+  /**
+   * Cluster with the mean skin weights of clusters a and b (linear blend skinning is linear in the
+   * weights, so its matrix is the mean of theirs). For points that lie between two clusters: the
+   * weights are quantised, and where two bones that have turned far apart blend about half and
+   * half, the inverse skinning of a point flips between the two neighbouring clusters (a 2-cycle,
+   * rest positions ~3 cm apart). Returns -1 when the table is full.
+   */
+  pair(a, b) {
+    if (a > b) { const t = a; a = b; b = t; }
+    const key = a * 65536 + b;
+    let id = this.pairs.get(key);
+    if (id !== undefined) return id;
+    const k = this.count - this.base;
+    if (k >= PAIRS || a >= this.base || b >= this.base) return -1;
+    id = this.count++;
+    this.pa[k] = a; this.pb[k] = b;
+    this.pairs.set(key, id);
+    this._pair(k, this.M, this.Mi); this._pair(k, this.Mp, this.Mpi);
+    return id;
+  }
+
+  _pair(k, M, Mi) {
+    const o = 12 * (this.base + k), a = 12 * this.pa[k], b = 12 * this.pb[k];
+    for (let q = 0; q < 12; q++) M[o + q] = 0.5 * (M[a + q] + M[b + q]);
+    if (!invert34(M, o, Mi, o)) { for (let q = 0; q < 12; q++) Mi[o + q] = q % 5 === 0 ? 1 : 0; }
   }
 
   /** New pose: previous <- current, current <- blend(pose). reset: previous = current (no motion). */
   update(B, reset = false) {
     const { M, Mi, Mp, Mpi, bi, bw } = this;
     if (!reset) { Mp.set(M); Mpi.set(Mi); }
-    for (let c = 0, o = 0; c < this.count; c++, o += 12) {
+    for (let c = 0, o = 0; c < this.base; c++, o += 12) {
       blend(B, bi, bw, 3 * c, 3, M, o);
       if (!invert34(M, o, Mi, o)) { for (let q = 0; q < 12; q++) Mi[o + q] = q % 5 === 0 ? 1 : 0; }
     }
+    for (let k = 0; k < this.count - this.base; k++) this._pair(k, M, Mi);
     if (reset) { Mp.set(M); Mpi.set(Mi); }
   }
 }

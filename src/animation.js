@@ -98,6 +98,7 @@ export class Animator {
     this.bodyHipsRest = new THREE.Vector3();
     this.angles = { arm: 0, leg: 0 }; // arm: radians or { clipId: radians }
     this.armNow = 0;
+    this.armSides = [0, 0];
     this.clipWeight = 0;
   }
 
@@ -108,10 +109,13 @@ export class Animator {
   }
 
   /** Current body: Hips rest head (model metres, scale 1) and clearance angles (radians). */
-  setBody(hipsHead, angles) {
+  setBody(hipsHead, angles, { blend = true } = {}) {
     this.bodyHipsRest.fromArray(hipsHead);
-    // a new arm-hang fit (shirt on / off, re-drape) is blended in, not snapped, while a clip plays
-    if (this.angles && angles !== this.angles && this.clipWeight > 0) this.armBlend = { from: this.angles, t: 0 };
+    // a new arm-hang fit (body change) is blended in, not snapped, while a clip plays. blend false:
+    // the angles apply at once (the arm fit's sampler: with the blend it posed the PREVIOUS trial
+    // angle, so every fitted angle came out one search step too large)
+    if (!blend) this.armBlend = null;
+    else if (this.angles && angles !== this.angles && this.clipWeight > 0) this.armBlend = { from: this.angles, t: 0 };
     this.angles = angles;
     this.update(0);
   }
@@ -196,7 +200,7 @@ export class Animator {
       if (s >= 1) this.armBlend = null; else blend = { from: this.armBlend.from, s: s * s * (3 - 2 * s) };
     }
     let weight = 0;
-    let arm = 0;
+    const arm = [0, 0]; // left, right
     let top = 0;
     this.groundSource = null;
     for (const clip of Object.values(this.clips)) {
@@ -204,12 +208,15 @@ export class Animator {
       if (!a?.isRunning()) continue;
       const w = a.getEffectiveWeight();
       weight += w;
-      const now = this.armAngle(clip.name, a.time);
-      arm += w * (blend ? now + (1 - blend.s) * (this.armAngle(clip.name, a.time, blend.from) - now) : now);
+      for (let s = 0; s < 2; s++) {
+        const now = this.armAngle(clip.name, a.time, this.angles, s);
+        arm[s] += w * (blend ? now + (1 - blend.s) * (this.armAngle(clip.name, a.time, blend.from, s) - now) : now);
+      }
       if (w > top) { top = w; this.groundSource = this.clipInfo[clip.name]?.rest ?? null; }
     }
     this.clipWeight = Math.min(1, weight);
-    this.armNow = weight > 1 ? arm / weight : arm; // clip-weighted outward arm angle (rad)
+    this.armSides = arm.map((v) => (weight > 1 ? v / weight : v)); // clip-weighted outward angle per arm (rad)
+    this.armNow = Math.max(...this.armSides);
     if (!this.bones) return;
     for (const [name, bone] of this.bones) {
       const p = this.pose.get(name);
@@ -221,7 +228,7 @@ export class Animator {
       const off = this.pose.get('Hips').position.clone().sub(this.hipsRest);
       hips.position.copy(this.bodyHipsRest).addScaledVector(off, k);
     }
-    if (this.clipWeight > 0) this._clearance(this.clipWeight, this.armNow);
+    if (this.clipWeight > 0) this._clearance(this.clipWeight, this.armSides);
     this.groundShift = 0;
     if (hips && this.grounding && this.clipWeight > 0 && this.source.size) this._ground(hips);
   }
@@ -255,13 +262,15 @@ export class Animator {
   }
 
   /**
-   * Outward arm angle (rad) of a clip at local time t. `angles.arm` is one number, a per-clip map
-   * of numbers, or a per-clip map of { duration, rad: [...] } phase samples (k / n * duration),
-   * interpolated periodically (Catmull-Rom, never below 0).
+   * Outward arm angle (rad) of a clip at local time t for one arm (side 0 left, 1 right).
+   * `angles.arm` is one number, a per-clip map of numbers, a per-clip map of { sides: [left, right] }
+   * (one steady angle per arm: the arm fit), or of { duration, rad: [...] } phase samples
+   * (k / n * duration), interpolated periodically (Catmull-Rom, never below 0).
    */
-  armAngle(id, t = 0, angles = this.angles) {
+  armAngle(id, t = 0, angles = this.angles, side = 0) {
     const a = typeof angles.arm === 'number' ? angles.arm : angles.arm?.[id];
     if (typeof a === 'number' || !a) return a ?? 0;
+    if (a.sides) return a.sides[side] ?? 0;
     const n = a.rad.length;
     const x = ((((t / a.duration) % 1) + 1) % 1) * n;
     const k = Math.floor(x);
@@ -272,9 +281,10 @@ export class Animator {
     return Math.max(0, v);
   }
 
-  _clearance(weight, armWeighted) {
+  _clearance(weight, arms) {
     const get = (n) => this.bones.get(n);
     for (const side of ['Left', 'Right']) {
+      const armWeighted = arms[side === 'Left' ? 0 : 1];
       const s = side === 'Left' ? 1 : -1; // +X is the body's left: outward = +Z turn on the left
       const arm = get(`${side}Arm`);
       const fore = get(`${side}ForeArm`);

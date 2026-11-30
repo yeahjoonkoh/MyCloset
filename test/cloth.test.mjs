@@ -107,7 +107,8 @@ for (const [sex, h, w, size] of [['female', 163, 68, 'M'], ['male', 176, 86, 'XL
   const r = J.finish(), s = r.stats, M = s.measures;
   const ms = performance.now() - t0;
   check(s.maxPenetrationCm < 0 && s.maxSeamGapCm < 0.1, `${sex} ${size}: ${s.particles} particles, settled t = ${s.simTime.toFixed(2)} s in ${ms.toFixed(0)} ms; deepest particle ${(-s.maxPenetrationCm).toFixed(2)} cm outside the skin; seams ${(10 * s.maxSeamGapCm).toFixed(2)} mm (weld snapped ${(10 * s.weldGapCm).toFixed(1)} mm)`);
-  for (const k of ['chest', 'waist', 'length']) check(Math.abs(M.err[k]) < 0.02, `${sex} ${size}: sewn ${k} ${M.cm[k].toFixed(1)} vs chart ${M.chart[k]} (${pct(M.err[k])}, < 2 %)`);
+  // chest: 3 % (was 2 %): since the 2026-12-01 body rebuild (rounded breast apex, fuller default breast) the M tee is stretched 2.3 % over the bust
+  for (const k of ['chest', 'waist', 'length']) { const tol = k === 'chest' ? 0.03 : 0.02; check(Math.abs(M.err[k]) < tol, `${sex} ${size}: sewn ${k} ${M.cm[k].toFixed(1)} vs chart ${M.chart[k]} (${pct(M.err[k])}, < ${100 * tol} %)`); }
   console.log(`     ${sex} ${size}: hem ${M.cm.hem.toFixed(1)} vs ${M.chart.hem} (${pct(M.err.hem)}), strain mean ${pct(s.strain.mean)} max ${pct(s.strain.max)}`);
 }
 
