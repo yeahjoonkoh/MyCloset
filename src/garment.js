@@ -12,7 +12,6 @@ import { recommendSize } from './garmentFit.js';
 
 /** Fit-map ramp (colour-blind friendly orange -> pale yellow -> blue) for fit index -2..+2. */
 export const FIT_RAMP = ['#b2400b', '#f39c3d', '#efe3a1', '#7fb3d5', '#2a5788'];
-const COVER_MARGIN_CM = 3;
 
 const SHIRT_VERT_DECL = 'attribute vec4 gEdge;\nattribute float gFit;\nvarying vec4 vGEdge;\nvarying float vGFit;\n';
 const SHIRT_FRAG_DECL = `varying vec4 vGEdge;
@@ -76,7 +75,6 @@ export class Garment {
     this.recommended = null;    // { size, reason }
     this.lastMs = null;
     this.stitched = false;      // WP20: the simulated shirt is shown instead of the shell
-    this.coverOverride = null;  // WP20: body cover field of the stitched shirt
     this.lastBody = null;       // last refresh() input (the stitched shirt drapes on it)
     this.uniforms = {
       gMapOn: { value: 0 }, gRamp: rampUniform(),
@@ -85,7 +83,6 @@ export class Garment {
       gPatch: { value: new THREE.Vector4() }, gPatchCol: { value: new THREE.Color() }, gPatchLine: { value: new THREE.Color() },
     };
     this._trims(data);
-    this.cover = { gCoverOn: { value: 1 }, gCoverMargin: { value: COVER_MARGIN_CM } };
     this.material = this._material();
     this.depthMaterial = this._depthMaterial();
   }
@@ -125,27 +122,26 @@ export class Garment {
     return mat;
   }
 
-  /** Hide the body's skin where the shirt covers it (body material + its custom depth material). */
+  /**
+   * Body shader: the armpit corrective only (gFold, cloth/fold.js). There is no "cover" mask any
+   * more (2026-12-01): the skin under the cloth used to be discarded wherever the cloth lay over it,
+   * which hid collision errors instead of fixing them (a buttock through the shirt in the run). The
+   * whole body is always drawn; what shows through the cloth is a physics error to fix.
+   */
   _patchBody(mesh) {
-    const cover = this.cover;
     const patch = (sh) => {
-      Object.assign(sh.uniforms, cover);
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float gCover;\nattribute vec3 gFold;\nvarying float vGCover;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGCover = gCover;\ntransformed += gFold;'); // gFold: armpit corrective (cloth/fold.js), rest space
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float gCoverOn;\nuniform float gCoverMargin;\nvarying float vGCover;')
-        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (gCoverOn > 0.5 && vGCover > gCoverMargin) discard;');
+        .replace('#include <common>', '#include <common>\nattribute vec3 gFold;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += gFold;'); // armpit corrective, rest space
     };
     for (const mat of [mesh.material, mesh.customDepthMaterial].filter(Boolean)) {
       const prev = mat.onBeforeCompile;
       const key = mat.customProgramCacheKey?.() ?? '';
       mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); patch(sh); };
-      mat.customProgramCacheKey = () => `${key}+garment-cover-v2`;
+      mat.customProgramCacheKey = () => `${key}+garment-fold-v1`;
       mat.needsUpdate = true;
     }
     const n = mesh.geometry.attributes.position.count;
-    mesh.geometry.setAttribute('gCover', new THREE.BufferAttribute(new Float32Array(n).fill(-100), 1));
     mesh.geometry.setAttribute('gFold', new THREE.BufferAttribute(new Float32Array(3 * n), 3));
   }
 
@@ -224,7 +220,6 @@ export class Garment {
     if (!this.cur) return;
     this.cur.shell.visible = this.on && !this.stitched;
     this.cur.tube.visible = this.on && !this.stitched;
-    this.cover.gCoverOn.value = this.on ? 1 : 0;
     this.uniforms.gMapOn.value = this.mapOn ? 1 : 0;
   }
 
@@ -274,10 +269,7 @@ export class Garment {
   }
 
   /** WP20: show the stitched shirt instead of the shell (the shell's fit numbers stay valid). */
-  setStitched(on) { this.stitched = Boolean(on); this._writeCover(); this._visibility(); }
-
-  /** WP20: the stitched shirt's body cover field (null = nothing hidden while it is sewn). */
-  setCoverOverride(cover) { this.coverOverride = cover; this._writeCover(); }
+  setStitched(on) { this.stitched = Boolean(on); this._visibility(); }
 
   /**
    * Armpit corrective from the live simulation (cloth/fold.js): rest-space displacement d (cm, 3 per
@@ -293,14 +285,6 @@ export class Garment {
     this.folded = true;
   }
 
-  _writeCover() {
-    if (!this.cur) return;
-    const cv = this.cur.mesh.geometry.attributes.gCover;
-    if (this.stitched) {
-      if (this.coverOverride && this.coverOverride.length === cv.array.length) cv.array.set(this.coverOverride); else cv.array.fill(-100);
-    } else if (this.result) cv.array.set(this.result.cover);
-    cv.needsUpdate = true;
-  }
 
   setOn(on) { this.on = Boolean(on); if (this.on) this.dirty = true; this._visibility(); }
   setMap(on) { this.mapOn = Boolean(on); this._visibility(); }
@@ -360,8 +344,6 @@ export class Garment {
     set('position', t.pos, 3); set('normal', t.nrm, 3); set('gEdge', t.edges, 4); set('gFit', t.fit, 1);
     set('skinIndex', t.skinIndex, 4); set('skinWeight', t.skinWeight, 4); set('jiggleW', t.jiggleW, 4); set('jiggleArm', t.jiggleArm, 1);
     if (!tg.index || tg.index.count !== t.index.length) tg.setIndex(new THREE.BufferAttribute(t.index, 1));
-    // body skin hidden under the shirt (the stitched shirt has its own cover field)
-    this._writeCover();
   }
 
   /** Body rest positions with the cloth substituted where covered (for the arm-hang fit), or null. */

@@ -37,10 +37,53 @@ sim.adapt = false;
 if (process.env.NOSELF) sim.self = () => {}; // NOSELF=1: no cloth-cloth collision (diagnosis)
 const arm = JSON.parse(process.env.ARM ?? 'null') ?? { armRaise_female: { sides: [1.03, 1.31].map((d) => d * Math.PI / 180) } };
 const P = await clipPlayer(root, L, b, { arm, leg: 0 });
+{ // orientation of the cloth normals (triangle winding): +1 if they point away from the body at the settled drape
+  const c = J.D.cloth, x = c.x; let s = 0;
+  for (let t = 0; t < c.tris.length; t += 3) { const a = 3 * c.tris[t], bb = 3 * c.tris[t + 1], cc = 3 * c.tris[t + 2];
+    const nx = (x[bb + 1] - x[a + 1]) * (x[cc + 2] - x[a + 2]) - (x[bb + 2] - x[a + 2]) * (x[cc + 1] - x[a + 1]), nz = (x[bb] - x[a]) * (x[cc + 1] - x[a + 1]) - (x[bb + 1] - x[a + 1]) * (x[cc] - x[a]);
+    if (Math.abs(x[a]) < 12) s += nx * x[a] * 0 + nz * (x[a + 2] - 2); } // torso panels: outward ~ along z away from the body axis
+  globalThis.pokeSign = s >= 0 ? 1 : -1; }
 const B = new Float64Array(12 * P.nb);
 const SEQ = process.env.SEQ ? process.env.SEQ.split(',').map((c) => [c, 8]) : [['walk', 5], ['run', 4], ['armRaise', 8], ['dance', 5]];
 const st = (a) => { const s = [...a].sort((x, y) => x - y); return `${s[s.length >> 1].toFixed(2)} / ${s[Math.floor(s.length * 0.95)].toFixed(2)} / ${s.at(-1).toFixed(2)}`; };
 console.log(`${gname} ${size}, female 163 cm ${kg} kg, ${sim.n} particles, ${sim.substeps} substeps   (median / p95 / max)`);
+// POKE=1: what a viewer sees without any masking: body vertices that lie OUTSIDE the cloth surface where
+// the cloth covers them. For every posed body vertex: the nearest cloth vertex (within 2 cm, more than
+// 2.5 cm from a free edge of the garment), signed distance along the cloth's outward normal.
+const { freeEdgeDist } = await mod('src/cloth/fields.js');
+const edgeD = freeEdgeDist(J.mesh.fields, J.D.cloth.n);
+const poke = { nrm: new Float64Array(3 * J.D.cloth.n), head: [new Int32Array(1 << 15), new Int32Array(1 << 15)], next: new Int32Array(J.D.cloth.n), posed: new Float64Array(inp.pos.length), rest: Float32Array.from(inp.pos) };
+const { SkinFold } = await mod('src/cloth/fold.js');
+let foldQ = null, foldD = null; // the armpit corrective the page applies to the drawn skin (cloth/fold.js)
+function pokeCheck(acc) {
+  const c = sim.c, x = c.x, n = sim.n, Tt = c.tris, rep = c.rep, N = poke.nrm, { next, posed } = poke, cell = 2, mask = poke.head[0].length - 1;
+  const vk = J.D.G.mesh.vertexKind;
+  foldQ ??= new SkinFold(coll, inp.pos, { index: b.skinIndex, weight: b.skinWeight }, b.boneNames, heads);
+  foldD = foldQ.compute(B, foldD ?? new Float32Array(3 * foldQ.idx.length));
+  poke.rest.set(inp.pos);
+  for (let q = 0; q < foldQ.idx.length; q++) { const o = 3 * foldQ.idx[q]; poke.rest[o] += foldD[3 * q]; poke.rest[o + 1] += foldD[3 * q + 1]; poke.rest[o + 2] += foldD[3 * q + 2]; }
+  N.fill(0);
+  for (let t = 0; t < Tt.length; t += 3) { const a = 3 * Tt[t], bb = 3 * Tt[t + 1], cc = 3 * Tt[t + 2];
+    const ux = x[bb] - x[a], uy = x[bb + 1] - x[a + 1], uz = x[bb + 2] - x[a + 2], vx = x[cc] - x[a], vy = x[cc + 1] - x[a + 1], vz = x[cc + 2] - x[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (let q = 0; q < 3; q++) { const r = 3 * rep[Tt[t + q]]; N[r] += nx; N[r + 1] += ny; N[r + 2] += nz; } }
+  const hash = (i, j, k) => ((i * 92837111) ^ (j * 689287499) ^ (k * 283923481)) & mask;
+  // two tables: body panels (and hood) / sleeves. A torso vertex is tested against the body panels, an arm vertex against the sleeves
+  poke.head[0].fill(-1); poke.head[1].fill(-1);
+  for (let i = 0; i < n; i++) { if (rep[i] !== i || !(edgeD[i] > 2.5)) continue; const hd = poke.head[vk[i] === 1 ? 1 : 0], h = hash(Math.floor(x[3 * i] / cell), Math.floor(x[3 * i + 1] / cell), Math.floor(x[3 * i + 2] / cell)); next[i] = hd[h]; hd[h] = i; }
+  skinPositions(poke.rest, b.skinIndex, b.skinWeight, B, posed);
+  let cnt = 0, worst = 0;
+  for (let v = 0; v < posed.length / 3; v++) { const px = posed[3 * v], py = posed[3 * v + 1], pz = posed[3 * v + 2], ci = Math.floor(px / cell), cj = Math.floor(py / cell), ck = Math.floor(pz / cell);
+    const reg = regionOf[v], head = poke.head[reg === 'upperArm' || reg === 'forearm' ? 1 : 0];
+    let bd = 2.25, bi = -1;
+    for (let a = -1; a <= 1; a++) for (let e = -1; e <= 1; e++) for (let g = -1; g <= 1; g++) for (let i = head[hash(ci + a, cj + e, ck + g)]; i >= 0; i = next[i]) { const d = (x[3 * i] - px) ** 2 + (x[3 * i + 1] - py) ** 2 + (x[3 * i + 2] - pz) ** 2; if (d < bd) { bd = d; bi = i; } }
+    if (bi < 0) continue;
+    const l = Math.hypot(N[3 * bi], N[3 * bi + 1], N[3 * bi + 2]) || 1;
+    const sd = ((px - x[3 * bi]) * N[3 * bi] + (py - x[3 * bi + 1]) * N[3 * bi + 1] + (pz - x[3 * bi + 2]) * N[3 * bi + 2]) / l * globalThis.pokeSign;
+    if (sd > 0.05) { cnt++; acc.reg[regionOf[v]] = (acc.reg[regionOf[v]] ?? 0) + 1; if (sd > worst) worst = sd;
+      if (process.env.POKE === 'where') { const key = `${reg} rest(${Math.round(inp.pos[3 * v] / 4) * 4},${Math.round(inp.pos[3 * v + 1] / 4) * 4},${Math.round(inp.pos[3 * v + 2] / 4) * 4})`; const e = (acc.where ??= new Map()).get(key) ?? { n: 0, sd: 0, cd: 0, coll: 0 }; e.n++; e.sd += sd; e.cd += Math.sqrt(bd); e.coll += coll.dmin[bi]; acc.where.set(key, e); } } }
+  acc.n.push(cnt); acc.worst.push(worst);
+}
 let T = 0;
 // TRUTH=1: cloth against the posed skin itself (not the collider's fields): nearest posed body vertex,
 // signed distance along its posed normal. Counts particles more than 0.3 cm under the skin, by body region.
@@ -141,6 +184,7 @@ for (const [clip, secs] of SEQ) {
   P.select(clip);
   const edge = [], deep = [], rel = [], hemS = [], over = [], inside = [];
   const tr = { n: [], worst: [], reg: {} };
+  const pk = { n: [], worst: [], reg: {} };
   // LAG=1: what the page shows vs the simulation. The page draws rest-space frame u(T - d) on the pose of T
   // (liveClient.js): error = | skin_T(u(T - d)) - x(T) | per particle, for d = 1, 3, 5 frames.
   const lag = { hist: [], e: { 1: [], 3: [], 5: [] }, hemE: { 1: [], 3: [], 5: [] } };
@@ -169,6 +213,7 @@ for (const [clip, secs] of SEQ) {
     if (f < 60) continue; // cross-fade
     const s = sim.stats();
     if (process.env.TRUTH && f % 4 === 0) truthCheck(tr);
+    if (process.env.POKE && f % 4 === 0) pokeCheck(pk);
     if (process.env.LAG) {
       const u = sim.localize(new Float32Array(3 * sim.n)); lag.hist.push(u); if (lag.hist.length > 6) lag.hist.shift();
       const SI = skin.SI, SW = skin.SW, x = sim.c.x;
@@ -221,6 +266,8 @@ for (const [clip, secs] of SEQ) {
   }
   if (RT) console.log(`${clip.padEnd(9)} scene speed (rate) ${st(rates)}`);
   if (process.env.LAG) console.log(`${clip.padEnd(9)} DISPLAY ERROR cm (worst particle; median / p95 / max): 1 frame late ${st(lag.e[1])} | 3 frames ${st(lag.e[3])} | 5 frames ${st(lag.e[5])}   hem only: 1 fr ${st(lag.hemE[1])} | 3 fr ${st(lag.hemE[3])} | 5 fr ${st(lag.hemE[5])}`);
+  if (process.env.POKE === 'where') for (const [k, e] of [...pk.where].sort((u, v) => v[1].n - u[1].n).slice(0, 9)) console.log(`     ${String((e.n / pk.n.length).toFixed(1)).padStart(5)} per frame  ${k}  mean outside ${(e.sd / e.n).toFixed(2)} cm, cloth vertex ${(e.cd / e.n).toFixed(1)} cm away, collider says cloth is ${(e.coll / e.n).toFixed(2)} cm from the skin`);
+  if (process.env.POKE) console.log(`${clip.padEnd(9)} SKIN THROUGH CLOTH (body vertices > 0.05 cm outside the cloth, away from its edges): vertices ${st(pk.n)}  furthest cm ${st(pk.worst)}  where ${JSON.stringify(Object.fromEntries(Object.entries(pk.reg).map(([k, v]) => [k, +(v / pk.n.length).toFixed(1)])))}`);
   if (process.env.TRUTH) console.log(`${clip.padEnd(9)} UNDER THE SKIN (> 0.3 cm, posed mesh): particles ${st(tr.n)}  deepest cm ${st(tr.worst)}  where ${JSON.stringify(Object.fromEntries(Object.entries(tr.reg).map(([k, v]) => [k, +(v / tr.n.length).toFixed(1)])))}`);
   console.log(`${clip.padEnd(9)} edge x ${st(edge)}  deep cm ${st(deep)}  fastest cm/s ${st(rel)}  hem cm ${st(hemS)}  edges>x2 ${st(over)}  inside ${st(inside)}  trips ${sim.trips - trips0}`);
 }

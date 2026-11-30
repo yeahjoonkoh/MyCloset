@@ -1443,3 +1443,23 @@ disk is 98 % full and iCloud offloaded the project files again and again mid-run
 - **Open.** Hands: not separately fixed; the display fix removes the case where the hand passed
   through cloth that had already moved, a finger can still cut between 2 cm cloth particles. Heavy
   bodies at the armpit, crumpled triangles at the armpit rim, cover mask still on (unchanged).
+
+## 20. 2026-12-01, third round (user: "I said to prioritise physics, not masking. Fix the root cause, not just a visual fix. Commit and push progress and work on that")
+
+- **The skin-cover mask is removed.** Since WP20 the body shader discarded skin wherever cloth lay
+  within 4 cm of it (more than 3 cm from a garment edge), so collision errors never showed. Checked
+  first with the mask switched off, in the page's real loop at 61 fps, dark skin / white cloth: tee
+  and hoodie on the default body (walk, run, dance, arm raise, front and back) and the XL tee on a
+  95 kg body: no body through the cloth, only pin-sized specks (bust, dance, heavy body). Then
+  removed: `garment.js` (gCover attribute, discard, cover uniforms, setCoverOverride, _writeCover),
+  `stitched.js`, `worker.js` (no cover in the fit message), `job.js`, `liveFit.js` (cover()),
+  `bind.js` (bodyCover). The whole body is always drawn; `_patchBody` only adds the armpit
+  corrective.
+- New benchmark measure `POKE=1` (body vertices outside the cloth surface, body part matched to
+  garment piece, armpit corrective applied, away from the garment's edges): tee M, 5-12 vertices
+  typical, almost all at the armpit crease (x +-16, y 116-124), 0.3-0.6 cm; run: a few at the hip
+  crease (0.25 cm). `POKE=where` lists them.
+- All 8 test suites pass, production build OK. (A slip on the way: my removal script deleted four
+  methods of `garment.js`; no node test loads that file, the page caught it. Restored from HEAD.)
+- **Open, next:** the pin specks come from the soft-tissue motion, which is added to the drawn skin
+  but not to the body the cloth collides with.

@@ -1,6 +1,6 @@
 // The garment (WP20 + WP21; one type since Round 11): main-thread controller of the cloth worker.
 // Watches the body / size / product, re-drapes (debounced), binds the settled cloth to the body,
-// hides the covered skin and feeds the real-tension fit map. The settled cloth is always simulated
+// and feeds the real-tension fit map (no skin is hidden under the cloth). The settled cloth is always simulated
 // live while the body moves (liveClient.js); there is no shell shirt and no follow-the-body mode.
 // The cloth is drawn only when settled: during any re-drape it is hidden (the UI shows a fitting
 // veil), and while a clip plays it stays hidden until the live simulation has dressed the new drape
@@ -37,7 +37,7 @@ export class Stitched {
     this.timer = null;
     this.status = { phase: 'idle', progress: 0, text: '' };
     this.stats = null;
-    this.settled = null;    // { id, k, x (rest drape, cm), cover } of the shown drape
+    this.settled = null;    // { id, k, x (rest drape, cm) } of the shown drape
     this.bodyKey = 0;
     this.lastFit = null;
     this.waiters = [];
@@ -112,7 +112,6 @@ export class Stitched {
     this.garment.setFold(null);
     if (this.settled && !this.job) {
       this.cloth.setPositions(this.settled.x, this.settled.k);
-      this.garment.setCoverOverride(this.settled.cover);
     }
   }
 
@@ -140,7 +139,6 @@ export class Stitched {
     this.garment.setFold(null);
     if (this.settled && !this.job) this.cloth.setPositions(this.settled.x, this.settled.k);
     this.holdFrom = 0;
-    if (!this.showSewing) this.garment.setCoverOverride(null); // the old cloth is hidden: no holes in the skin
     this.timer = setTimeout(() => this._start(), first ? 0 : DEBOUNCE_MS);
     this._vis();
     this.status = { phase: 'waiting', progress: 0, text: 'Re-draping…' };
@@ -178,7 +176,6 @@ export class Stitched {
     // while the body is posed, the sewing (done at rest) is not shown: the old cloth stays on the body
     const keep = Boolean(this.settled) && this.posed() && this.cloth.body === p.mesh;
     this.job = { id, k: inp.B.k, tris: inp.tris, size: g.size, h, t0: performance.now(), live: !keep && this.showSewing, keep };
-    if (!keep) this.garment.setCoverOverride(null);
     this.worker.postMessage({ type: 'drape', job: id, garment: g.data, size: g.size, h, live: this.job.live,
       body: { key: `${this.bodyKey}`, pos: inp.pos, nrm: inp.nrm, tris: inp.tris, triClass: inp.triClass, B: inp.B } });
     this.status = { phase: 'sewing', progress: 0, text: keep ? 'Re-draping at rest…' : 'Sewing…' };
@@ -218,9 +215,8 @@ export class Stitched {
       this.cloth.setPositions(m.x, job.k);
       this.cloth.bindTo(m.bind, job.tris);
       this.cloth.setFit(m.strain, m.clear);
-      this.garment.setCoverOverride(m.cover);
       this.stats = { ...m.stats, wallMs: Math.round(performance.now() - job.t0) };
-      this.settled = { id: job.id, k: job.k, x: m.x, cover: m.cover };
+      this.settled = { id: job.id, k: job.k, x: m.x };
       this.job = null;
       this.liveReadyAt = null;
       this.holdFrom = this.posed() && !this.showSewing ? performance.now() : 0;
@@ -244,7 +240,6 @@ export class Stitched {
     this.liveStats = st;
     if (fit) {
       this.cloth.setFit(fit.strain, fit.clear);
-      this.garment.setCoverOverride(fit.cover);
       this.liveFit = { max: fit.maxStrain, mean: fit.meanStrain };
     }
     if (first || (this._statTick = (this._statTick ?? 0) + 1) % 15 === 0) this.onChange();

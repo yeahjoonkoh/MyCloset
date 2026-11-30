@@ -9,7 +9,7 @@
 //   worker -> main  { type: 'start', job, mesh: { n, triangles, rep, fields, vertexPiece } }
 //                   { type: 'frame', job, phase, progress, x }        (live sewing only, ~25 per second)
 //                   { type: 'progress', job, phase, progress }       (not live: progress only, ~8 per second)
-//                   { type: 'done', job, x, bind, strain, clear, cover, stats }
+//                   { type: 'done', job, x, bind, strain, clear, stats }
 //                   { type: 'live-ready', job, info } / { type: 'live-error', job, message }
 //                   { type: 'live', job, T, u (rest-space cloth, null if no new frame), B (returned), stats, fit? }
 //                   { type: 'error', job, message }
@@ -32,13 +32,13 @@ let wasmOn = true;
 loadClothWasm(clothWasmUrl).then((ok) => { wasmOn = ok; });
 
 let cur = null;      // { id, job, live }
-let last = null;     // finished drape: { id, job, x0, coverIdx }
+let last = null;     // finished drape: { id, job, x0 }
 let live = null;     // { id, sim, fit, frames, pool }
 let timer = null;
 const colliders = new Map(); // body key -> Collider (two bodies at most)
 const chan = new MessageChannel(); // yields without the 4 ms setTimeout clamp
 const later = () => { timer = true; chan.port2.postMessage(0); };
-const FIT_EVERY = 6; // frames between live fit-map / cover updates
+const FIT_EVERY = 6; // frames between live fit-map updates
 
 const tick = () => {
   timer = null;
@@ -49,10 +49,8 @@ const tick = () => {
     while (!job.done && performance.now() - t0 < 30) job.advance(1);
     if (job.done) {
       const r = job.finish();
-      const coverIdx = [];
-      for (let i = 0; i < r.cover.length; i++) if (r.cover[i] > -100) coverIdx.push(i);
-      last = { id, job, x0: Float32Array.from(r.x), coverIdx: Int32Array.from(coverIdx) };
-      self.postMessage({ type: 'done', job: id, ...r }, [r.x.buffer, r.bind.tri.buffer, r.bind.bary.buffer, r.strain.buffer, r.clear.buffer, r.cover.buffer]);
+      last = { id, job, x0: Float32Array.from(r.x) };
+      self.postMessage({ type: 'done', job: id, ...r }, [r.x.buffer, r.bind.tri.buffer, r.bind.bary.buffer, r.strain.buffer, r.clear.buffer]);
       cur = null;
       return;
     }
@@ -86,7 +84,7 @@ function liveStart(m) {
   const F = job.mesh.fields, hem = [];
   for (let i = 0; i < job.D.cloth.n; i++) if (F[4 * i + 2] < 1 && job.D.cloth.rep[i] === i) hem.push(i);
   const sim = new LiveSim(job, coll, { SI: m.SI, SW: m.SW }, m.names, { ...m.opt, u0: last.x0, G: job.D.G, hem: Int32Array.from(hem), arms: body.B.arm });
-  const fit = new LiveFit(job.D.cloth, freeEdgeDist(job.mesh.fields, job.D.cloth.n), body.pos, last.coverIdx, m.skin);
+  const fit = new LiveFit(job.D.cloth, freeEdgeDist(job.mesh.fields, job.D.cloth.n), body.pos, m.skin);
   if (m.opt?.adapt !== undefined) sim.adapt = Boolean(m.opt.adapt);
   const fold = new SkinFold(coll, body.pos, m.skin, m.names, m.heads);
   live = { id: m.job, sim, fit, fold, frames: 0, nb: body.pos.length / 3, pool: [] };
@@ -112,13 +110,12 @@ function pose(m) {
   let fit = null;
   if (stepped && (L.frames += stepped) >= FIT_EVERY) {
     L.frames = 0;
-    const strain = new Float32Array(sim.n), clear = Float32Array.from(sim.coll.dmin), cover = new Float32Array(L.nb);
+    const strain = new Float32Array(sim.n), clear = Float32Array.from(sim.coll.dmin);
     const maxStrain = L.fit.strain(strain);
-    L.fit.cover(sim.c.x, sim.Pc, cover);
     let mean = 0;
     for (let i = 0; i < sim.n; i++) mean += strain[i];
-    fit = { strain, clear, cover, maxStrain, meanStrain: mean / sim.n };
-    tr.push(strain.buffer, clear.buffer, cover.buffer);
+    fit = { strain, clear, maxStrain, meanStrain: mean / sim.n };
+    tr.push(strain.buffer, clear.buffer);
   }
   // armpit corrective: skin flattened where arm and flank overlap (rest-space displacement per candidate vertex)
   let fold = null;

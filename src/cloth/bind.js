@@ -2,7 +2,6 @@
 // - bind: each cloth vertex -> closest body triangle + barycentric weights (the page interpolates
 //   the body's skin / soft-motion weights from it: the cloth follows the body by skinning while a
 //   clip plays; stopgap until the cloth is simulated in motion, step 3)
-// - cover: per body vertex, how far (cm) inside the garment the skin is (> margin -> hidden)
 // - fit: per cloth vertex strain (largest principal stretch - 1 of the adjacent triangles) and
 //   clearance to the body (cm), for the real-tension fit map; per-region maxima.
 // Pure; uses a uniform hash grid over the body triangles / cloth vertices.
@@ -82,25 +81,6 @@ export function bindCloth(x, n, bodyPos, tris, allow = () => true, triClass = nu
     if (bb) bary.set([bb[0], bb[1], bb[2]], 3 * i); else bary.set([1, 0, 0], 3 * i);
   }
   return { tri, bary, dist };
-}
-
-/**
- * Body vertices under the cloth: cover[i] = cm from the nearest cloth vertex to the nearest free
- * edge of the garment, if the cloth is within `reach` cm of the skin there; else -100.
- */
-export function bodyCover(x, n, edgeDist, bodyPos, reach = 4) {
-  const H = hashGrid((i) => [x[3 * i], x[3 * i + 1], x[3 * i + 2]], n, 2.5);
-  const nb = bodyPos.length / 3, cover = new Float32Array(nb).fill(-100);
-  for (let i = 0; i < nb; i++) {
-    const px = bodyPos[3 * i], py = bodyPos[3 * i + 1], pz = bodyPos[3 * i + 2];
-    let bd = reach * reach, best = -1;
-    nearbyEach(H, px, py, pz, reach, (q) => {
-      const d = (x[3 * q] - px) ** 2 + (x[3 * q + 1] - py) ** 2 + (x[3 * q + 2] - pz) ** 2;
-      if (d < bd) { bd = d; best = q; }
-    });
-    if (best >= 0) cover[i] = edgeDist[best];
-  }
-  return cover;
 }
 
 /**

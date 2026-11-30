@@ -3,8 +3,8 @@
 
 import { Drape } from './drape.js';
 import { buildSdf } from './sdf.js';
-import { bindCloth, bodyCover, clothFit } from './bind.js';
-import { edgeFields, freeEdgeDist } from './fields.js';
+import { bindCloth, clothFit } from './bind.js';
+import { edgeFields } from './fields.js';
 import { garmentMeasures } from './measure.js';
 
 let sdfCache = { key: null, sdf: null };
@@ -42,7 +42,7 @@ export class DrapeJob {
   advance(frames) { return this.D.advance(frames); }
   positions() { return this.D.positions(); }
 
-  /** Final products: binding, body cover, fit, numbers. */
+  /** Final products: binding, fit, numbers. */
   finish() {
     const D = this.D, c = D.cloth, body = this.req.body;
     const t0 = Date.now();
@@ -50,7 +50,6 @@ export class DrapeJob {
     // body and hood bind to the torso / legs / neck; sleeves to the upper arm too, long sleeves also to the forearm / hand
     const bind = bindCloth(c.x, c.n, body.pos, body.tris, (i, k) => (vk[i] !== 1 ? k === 0 : k < (longSleeve ? 3 : 2)), body.triClass);
     const fit = clothFit(c, D.sdf, bind.dist);
-    const cover = bodyCover(c.x, c.n, freeEdgeDist(this.mesh.fields, c.n), body.pos);
     const reg = vertexRegions(D.G), maxS = new Float64Array(REGIONS.length), sumS = new Float64Array(REGIONS.length), cnt = new Float64Array(REGIONS.length);
     for (let k = 0; k < reg.length; k++) { if (reg[k] === 255) continue; const e = fit.strain[k]; maxS[reg[k]] = Math.max(maxS[reg[k]], e); sumS[reg[k]] += e; cnt[reg[k]]++; }
     const pen = D.penetration();
@@ -69,6 +68,6 @@ export class DrapeJob {
       strain: { max: sMax, mean: sSum / reg.length, maxTriangle: tMax, regions: Object.fromEntries(REGIONS.map((r, i) => [r, { max: maxS[i], mean: cnt[i] ? sumS[i] / cnt[i] : 0 }])) },
       measures: garmentMeasures(D.G, c.x),
     };
-    return { x: D.positions(), bind, strain: fit.strain, clear: fit.clear, cover, stats };
+    return { x: D.positions(), bind, strain: fit.strain, clear: fit.clear, stats };
   }
 }
