@@ -1477,3 +1477,33 @@ disk is 98 % full and iCloud offloaded the project files again and again mid-run
 - **Open.** Hands (a finger can still cut between 2 cm cloth particles), cm-scale crumpled triangles
   at the armpit rim, seam stretch across the closed armpit. The hoodie's cuff slides over the hand
   with the arm hanging. The hoodie plays at ~0.83 speed on this machine (17 ms per simulated frame).
+
+## 21. 2026-12-01, fourth round (user: "1. bra looks like complete garbage, fix to wired cup bras (also change cup sizes accordingly); change how the breast increases size and its shape in accordance to the existence of a bra; panties extend to the thighs, fix so it only covers the Y zone; also it coloured the ear part by mistake. 2. underwear for all skin colours. 3. check the leg and arm riggings, legs kind of clip into the stomach while animations. Physics come first but don't undervalue visuals")
+
+- **Thigh against the belly** (`src/cloth/fold.js`, `src/bodyFold.js`, `src/bodyFold.worker.js`): the self-contact
+  corrective now runs for the body at all times in its own worker (garment or not; it used to live in the cloth
+  worker). New pair: lower belly / groin against a raised thigh. The thigh is firm and is not moved; belly skin is
+  pushed radially off the thigh's axis, completely where it is inside and fading over `softCm` 2.5 cm outside (the
+  belly bulges over the thigh instead of being cut by it), minus what the same rule gives in the rest pose (the
+  standing body is unchanged). The thigh test uses the UpLeg bone's rigid inverse (the collider's cluster search
+  drops exactly the hip-blend vertices). Two guards against thrown single vertices: from a point without field
+  data only the stretch through known thigh counts, and the ray depth is held to 2.5 x the field's shortest depth.
+  Seen: 88 kg run, thigh no longer passes into the stomach; 56 kg run / walk / dance / idle / arm raise unchanged
+  in the armpit. Arms checked in arm raise, dance, idle: no change needed.
+- **Underwired bra** (`src/skin.js`, shader v5): two cups on wires (lower half-ellipse round the breast, from the
+  gore to under the arm, drawn as a channel with two stitch rows), centre gore, 1.5 cm underband, wings falling
+  to the back, straps from the cup apex. The outer neckline is a function of depth (the surface turns sideways
+  there). The cups are cut fuller with the solved `breast_max` (`Skin.setBust`).
+- **The breast in the bra** (`src/braShape.js`, `Mannequin.shaper`): with the underwear on, the morphed rest shape
+  of the breast is lifted (0.4 .. 3.4 cm with size), gathered to the centre (0.2 .. 1.2 cm) and filled in the
+  upper pole (0.2 .. 1.5 cm), weighted by the size key's own displacement; normals follow. It is part of
+  `restPositions`, so cloth, collision and the corrective see the supported breast; the solver's tape values are
+  unchanged. Soft-tissue motion of the chest is halved in the bra (`jiggle.support`).
+- **Briefs**: the front leg opening follows the groin crease, fitted per body as a quadratic through the skin
+  where trunk and thigh weights meet, and turns down into the gusset; nothing on the thighs.
+- **Ears**: the strap is limited in height and the head is masked by weight.
+- **Colourways**: charcoal on mannequin .. tan, warm off-white on brown and deep (charcoal was nearly invisible).
+- QA: `window.mycloset.loop` (the frame function): a hidden preview pane gets no animation frames, a timer can
+  drive it. All 8 suites pass; production build passes.
+- Not done: hands (finger between cloth points), armpit rim triangles, hoodie cuff over the hand, hoodie at
+  ~0.83 speed. The male boxer briefs were left as they are (legs to mid thigh by design).

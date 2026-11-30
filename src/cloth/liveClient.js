@@ -195,7 +195,6 @@ export class LiveClient {
         this.lastT = m.T;
       }
     }
-    if (m.fold) this.h.onFold?.(m.fold);
     if (m.stats) {
       this.stats = m.stats;
       this.h.onStats?.(m.stats, m.fit);

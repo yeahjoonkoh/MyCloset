@@ -41,6 +41,7 @@ export class Mannequin {
     this._statureCm = 0;
     this.skel = null;              // prepareSkeleton() of the shown body
     this.heads = null;             // current joint heads (model metres, scale 1)
+    this.shaper = null;            // BraShape: reshapes the morphed rest positions
   }
 
   /** Load (or reuse) the GLB for `sex` and show it. Throws on any load / contract error. */
@@ -98,6 +99,9 @@ export class Mannequin {
     this._nrmDirty = true;
   }
 
+  /** The rest shape must be rebuilt (a shaper setting changed). */
+  touch() { this._restDirty = true; this._nrmDirty = true; this._statureDirty = true; }
+
   /** Current morph influences by name (for QA). */
   get influences() {
     if (!this.mesh) return {};
@@ -143,6 +147,8 @@ export class Mannequin {
           }
         }
       }
+      // a worn bra reshapes the breast (braShape.js): part of the rest shape for everything downstream
+      this.shaper?.apply(this.mesh, this.influences, out);
       this._restDirty = false;
     }
     return this._rest;
@@ -172,6 +178,8 @@ export class Mannequin {
         const l = Math.hypot(out[i], out[i + 1], out[i + 2]) || 1;
         out[i] /= l; out[i + 1] /= l; out[i + 2] /= l;
       }
+      void this.restPositions;
+      this.shaper?.applyNormals(this.mesh, out);
       this._nrmDirty = false;
     }
     return this._nrm;

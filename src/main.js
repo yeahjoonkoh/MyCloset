@@ -6,7 +6,9 @@ import { Animator, ANIM_FILE, CLIP_NAMES, clipType } from './animation.js';
 import { clearanceAngles, CLEARANCE, ArmFit, ARM_FIT } from './clearance.js';
 import { Jiggle } from './jiggle.js';
 import { Skin, SKIN_TONES } from './skin.js';
+import { BraShape } from './braShape.js';
 import { PoseDelay } from './poseDelay.js';
+import { BodyFold } from './bodyFold.js';
 import { Garment } from './garment.js';
 import { createClothing } from './garmentUi.js';
 import { createCart } from './cartUi.js';
@@ -72,7 +74,10 @@ function fitArms() {
 }
 const jiggle = new Jiggle(); // soft-tissue secondary motion (jiggle.js)
 const poseDelay = new PoseDelay(); // body drawn as late as the live cloth
+const bodyFold = new BodyFold();   // self-contact corrective: armpit, thigh against the belly (bodyFold.js)
 const skin = new Skin();     // skin colour + painted undergarment (skin.js)
+const braShape = new BraShape(); // the breast as carried by the drawn bra (braShape.js)
+mannequin.shaper = braShape;
 try { const t = localStorage.getItem('mycloset.skin'); if (t) skin.setTone(t); } catch { /* private mode */ }
 let garment = null;    // WP17 true-to-size T-shirt (garment.js); null if its data failed to load
 let clothing = null;   // its panel block (garmentUi.js)
@@ -335,8 +340,13 @@ function update({ reestimate = true } = {}) {
     animator.setBody(mannequin.head('Hips'), { arm: animator.angles.arm, leg });
     armDirty = true; // the geometric fit (~30-70 ms) runs at most once per frame, see fitArms()
   }
+  braShape.enabled = skin.underwear;
+  skin.setBust(solution.influences.breast_max ?? 0);
+  jiggle.support = skin.underwear && state.sex === 'female' ? 0.5 : 0;
   jiggle.setBody(solution.influences);
   garment?.markBodyDirty();
+  bodyFold.setBody({ rest: mannequin.restPositions, normals: mannequin.restNormals, heads: mannequin.headsByName, scale: solution.scale,
+    key: `${state.sex}|${solution.scale}|${Object.entries(solution.influences).map(([n, w]) => `${n}:${w.toFixed(5)}`).join(',')}` });
   for (const s of morphSliders()) {
     panel.setValue(s.id, state.values[s.id]);
     panel.setManual(s.id, state.manual.has(s.id));
@@ -379,6 +389,8 @@ async function setSex(sex) {
   jiggle.attach(mannequin.mesh, model.keys, mannequin.skel);
   garment?.attach(mannequin.mesh, body); // the selected size is kept across sex switches
   skin.attach(mannequin.mesh, body);
+  braShape.attach(mannequin.mesh, body);
+  bodyFold.attach(mannequin.mesh);
   resetInputs();
   state.values = {};
   reestimateValues();
@@ -524,10 +536,11 @@ async function main() {
       if (lag > 0) mannequin.root.updateMatrixWorld(true);
       jiggle.show(lag);  // ... and is drawn as late as the body and the cloth
       stitched?.frame(dt, lag);
+      bodyFold.frame();  // the shown pose -> skin flattened where the body meets itself
     }
   };
   let qaDriving = false;
-  renderer.setAnimationLoop((now) => {
+  const loop = (now) => {
     const raw = Math.max(0, (now - last) / 1000);
     const dt = Math.min(0.1, raw);
     if (raw > 0.25) { stitched?.live.teleport(); poseDelay.reset(); }
@@ -543,10 +556,12 @@ async function main() {
       }
     }
     renderer.render(scene, camera);
-  });
+  };
+  renderer.setAnimationLoop(loop);
 
   window.mycloset = {
-    mannequin, bodies, estimator: est, state, scene, camera, controls, renderer, skin,
+    loop, // QA: the frame function (a hidden preview pane gets no animation frames; a timer can drive it)
+    mannequin, bodies, estimator: est, state, scene, camera, controls, renderer, skin, bodyFold, braShape,
     setInputs, report, setSex, solveBody, prepareBody, estimate, flow, cart,
     tryOn: (id) => tryOn(cart.items.find((it) => it.id === id)), goTab, setStage,
     get solution() { return solution; },

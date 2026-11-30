@@ -3,10 +3,11 @@
 // - Skin: the body material's base colour, one of SKIN_TONES.
 // - Undergarments, defined on the Basis body (rest positions before the morphs, so they move and
 //   stretch with the skin like a close-fitting garment when the sliders change the body) and evaluated
-//   per fragment (clean edges, not the mesh's vertex pattern): for the female body a bra (cups with a
-//   plunge neckline, underband, back wings with a hook closure, shoulder straps) and briefs (waistband,
-//   high-cut elastic leg openings, gusset and side seams); for the male body boxer briefs (woven
-//   waistband, pouch and fly seams, side and centre-back seams, hemmed legs). Arms and hands are masked
+//   per fragment (clean edges, not the mesh's vertex pattern): for the female body an underwired bra (two cups on
+//   their wires round the breast fold, centre gore, underband, back wings with a hook closure, shoulder
+//   straps; the cups are cut fuller as the breast grows) and briefs (waistband, leg openings along the
+//   groin crease so the garment stays on the trunk, gusset and side seams); for the male body boxer briefs (woven
+//   waistband, pouch and fly seams, side and centre-back seams, hemmed legs). Arms, hands and the head are masked
 //   out by skin weight (in the A-pose the hands hang at trunk height). Shading details in PAINT.
 
 import * as THREE from 'three';
@@ -17,24 +18,30 @@ export const SKIN_TONES = [
   { id: 'light', label: 'Light', color: '#e8c3a4' },
   { id: 'medium', label: 'Medium', color: '#cf9f78' },
   { id: 'tan', label: 'Tan', color: '#a9744f' },
-  { id: 'brown', label: 'Brown', color: '#7b4e33' },
-  { id: 'deep', label: 'Deep', color: '#4e2f20' },
+  { id: 'brown', label: 'Brown', color: '#7b4e33', underwear: 'light' },
+  { id: 'deep', label: 'Deep', color: '#4e2f20', underwear: 'light' },
 ];
 
+// Two colourways, so the garments read on every skin tone: charcoal on the lighter tones, a warm
+// off-white on the two darkest (charcoal on deep brown skin is nearly invisible).
 export const UNDERWEAR = {
-  color: '#3b414c',       // fabric
-  elastic: '#535a67',     // bands and bindings (female), leg hems
-  waistband: '#c3c7ce',   // the male waistband
-  thread: '#23272e',      // seams and stitching
+  dark: {
+    color: '#3b414c',       // fabric
+    elastic: '#535a67',     // bands and bindings (female), leg hems
+    waistband: '#c3c7ce',   // the male waistband
+    thread: '#23272e',      // seams and stitching
+  },
+  light: { color: '#d6d0c7', elastic: '#ece7df', waistband: '#f3f0ea', thread: '#8d867b' },
 };
 
-const DECL_V = 'attribute vec4 uwRest;\nvarying vec4 vUwRest;';
+const DECL_V = 'attribute vec4 uwRest;\nattribute float uwLeg;\nvarying vec4 vUwRest;\nvarying float vUwLeg;';
 // uwA = (hips y, crotch y, half hip width, side-seam z); uwB = (underbust y, nipple y, nipple x, half chest width at the underbust)
-// uwC = (waist y, shoulder y at the strap, male 0 / 1, on 0 / 1); all in metres on the Basis body
+// uwC = (waist y, shoulder y at the strap, male 0 / 1, on 0 / 1); uwD = (side-seam z at the chest, breast fold y,
+// wire half width, nipple z); all in metres on the Basis body
 const DECL_F = `
 uniform vec3 uwColor; uniform vec3 uwElastic; uniform vec3 uwWaist; uniform vec3 uwThread;
-uniform vec4 uwA; uniform vec4 uwB; uniform vec4 uwC;
-varying vec4 vUwRest;
+uniform vec4 uwA; uniform vec4 uwB; uniform vec4 uwC; uniform vec4 uwD; uniform vec4 uwE; uniform vec4 uwF;
+varying vec4 vUwRest; varying float vUwLeg;
 float uwLine(float d, float w) { return 1.0 - smoothstep(0.5 * w, 0.5 * w + 0.0006, abs(d)); }
 float uwHash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
 // running stitch: dashes along s (m) on the line d = 0
@@ -71,42 +78,71 @@ const PAINT = `
     seam = max(seam, (1.0 - front) * uwLine(a, 0.0012) * step(p.y, wb));                                       // centre back
     seam = max(seam, uwLine(p.z - uwA.w, 0.0012) * step(0.6 * hipHalf, a) * step(p.y, wb));                    // side seams
   } else {
-    // briefs: waistband, high-cut legs with elastic binding, gusset seam, side seams
+    // briefs: waistband, leg openings along the groin crease (the garment stays on the trunk: the
+    // front opening is where the skin starts to belong to the thigh), gusset seam, side seams
     float top = hipsY + 0.072;
-    float side = hipsY + 0.030;                                    // where the leg opening meets the side seam
-    float legF = crotchY - 0.018 + (side - crotchY + 0.018) * pow(smoothstep(0.030, 0.97 * hipHalf, a), 0.80);
+    float side = hipsY + 0.034;                                    // where the leg opening meets the side seam
+    float legF = crotchY - 0.030 + (side - crotchY + 0.030) * pow(smoothstep(0.020, 0.97 * hipHalf, a), 0.52);
     float legB = crotchY - 0.022 + (side - crotchY + 0.022) * pow(smoothstep(0.045, 0.97 * hipHalf, a), 2.4);
     float leg = mix(legB, legF, front);
     float dTop = top - p.y, dLeg = p.y - leg;
+    // ... and not on the thigh: the front opening runs along the groin crease (fitted on this body) and
+    // turns down into the gusset between the legs
+    float crease = uwE.x + uwE.y * a + uwE.z * a * a + 0.004 - 0.10 * pow(1.0 - smoothstep(0.012, 0.095, a), 1.6);
+    dLeg = min(dLeg, mix(1.0, 0.8 * (p.y - crease), front * step(0.5, uwE.w)));
     float d = min(dTop, dLeg);
-    if (d > depth) { depth = d; bind = dLeg < dTop ? 0.0065 : 0.013; }
+    if (d > depth) { depth = d; bind = dLeg < dTop ? 0.0060 : 0.012; }
     seam = max(seam, front * uwLine(p.y - (crotchY + 0.040 + 0.6 * a * a / 0.05), 0.0011) * step(a, 0.055));   // gusset
     seam = max(seam, uwLine(p.z - uwA.w, 0.0011) * step(0.7 * hipHalf, a) * step(side - 0.004, p.y));           // side seams
   }
 
-  // ---- bra (female): cups, underband, back wings, straps
+  // ---- underwired bra (female): two cups on their wires, centre gore, underband and wings, straps
+  float wire = 0.0;
   if (male < 0.5 && uwB.x > 0.0) {
-    float ub = uwB.x, ny = uwB.y, nx = uwB.z, chestW = uwB.w;
-    float bandTop = ub + 0.040, bottom = ub - 0.024;
-    float gore = ny - 0.022, strapBase = ny + 0.062;
-    float topF = a < nx ? gore + (strapBase - gore) * pow(a / nx, 1.5) : mix(strapBase, bandTop, smoothstep(nx, 0.86 * chestW, a));
-    float top = mix(bandTop, topF, front);
-    float dB = min(top - p.y, p.y - bottom);
-    // strap: from the top of the cup (front) / the back wing over the shoulder
-    float from = mix(bandTop - 0.004, strapBase - 0.012, front);
-    float xs = mix(nx, 0.078, clamp((p.y - from) / (uwC.y - from), 0.0, 1.0));
-    float dS = min(0.0075 - abs(a - xs), p.y - from);
+    float ub = uwB.x, ny = uwB.y, nx = uwB.z;
+    float zs = uwD.x, fold = uwD.y, R = uwD.z, zf = zs + 0.030;
+    float bottom = fold - 0.015, Ry = ny - fold + 0.003;
+    // the wire: lower half of an ellipse round the breast, from the gore to under the arm
+    float ex = (a - nx) / R, ey = (p.y - ny) / Ry;
+    float dWire = (1.0 - sqrt(ex * ex + ey * ey)) * min(R, Ry);
+    float grow = uwF.x;                                           // 0 at the Basis breast .. 1 at the largest: a fuller cup
+    float a0 = nx - R, y0 = ny + 0.002 + 0.030 * grow, a1 = nx + 0.016, y1 = ny + 0.070, sideTop = ny - 0.014;
+    // neckline: from the top of the gore up to the strap, then down the side to the wing
+    float topIn = y0 + (y1 - y0) * pow(clamp((a - a0) / (a1 - a0), 0.0, 1.0), 0.85 - 0.25 * grow);
+    float backTop = ub + 0.028;
+    // ... (outside the strap the edge is a function of depth: there the surface turns to the side)
+    float wingTop = backTop + (sideTop - backTop) * smoothstep(zs - 0.07, zs + 0.02, p.z);
+    float rise = max(smoothstep(zf, uwD.w - 0.015, p.z), (1.0 - smoothstep(a1, a1 + 0.035, a)) * smoothstep(zf, zf + 0.02, p.z));
+    float topC = a < a1 ? topIn : wingTop + (y1 - wingTop) * rise;
+    float dLow = p.y < ny ? dWire : a - a0;
+    float dTopC = 0.8 * (topC - p.y);
+    float dCup = min(min(dLow, dTopC), p.z - zf);
+    // band: under the wires in front, the wings round the back
+    float wireLow = ny - Ry * sqrt(max(0.0, 1.0 - ex * ex));
+    float frontTop = a < a0 ? y0 : min(max(fold + 0.004, wireLow + 0.004), a < nx ? y0 : sideTop);
+    float bandTop = p.z > zf ? frontTop : wingTop;
+    float dBand = min(bandTop - p.y, p.y - bottom);
+    // straps: from the top of the cup / from the wing, over the shoulder
+    float sx = 0.088, sy = uwC.y;
+    float from = mix(backTop - 0.004, y1 - 0.010, front);
+    float xs = mix(mix(0.072, a1, front), sx, clamp((p.y - from) / (sy - from), 0.0, 1.0));
+    float dS = min(min(0.0062 - abs(a - xs), p.y - from), sy + 0.03 - p.y);
+    float dB = max(dCup, dBand);
     float d = max(dB, dS);
     if (d > depth) {
       depth = d;
-      bind = dS > dB ? 0.0 : (p.y - bottom < top - p.y ? 0.016 : 0.006);   // underband : neckline binding
-      if (dS > dB) stitch = max(stitch, uwStitch(abs(a - xs) - 0.0055, p.y));
+      if (dS > dB) { bind = 0.0; stitch = max(stitch, uwStitch(abs(a - xs) - 0.0045, p.y)); }
+      else if (dCup >= dBand) bind = dTopC < dLow ? 0.0050 : 0.0;                 // neckline binding
+      else bind = p.y - bottom < bandTop - p.y ? 0.011 : 0.0045;                  // underband elastic : wing top
     }
-    float inBody = step(0.0, dB);
-    seam = max(seam, inBody * front * uwLine(p.y - (ny - 0.004 + 0.10 * (a - nx)), 0.0011) * step(0.028, a) * step(a, 0.95 * chestW) * step(ub + 0.004, p.y)); // cup seam
-    seam = max(seam, inBody * front * uwLine(a - 0.012, 0.0011) * step(p.y, gore + 0.004));                                                                   // centre gore
-    seam = max(seam, inBody * (1.0 - front) * uwLine(a - 0.011, 0.0011));                                                                                      // hook-and-eye closure
-    seam = max(seam, inBody * uwLine(p.z - uwA.w, 0.0011) * step(0.75 * chestW, a));                                                                            // side seams
+    float inB = step(0.0, dB), fr = step(zf, p.z);
+    // the wire channel (with its two rows of stitching) and the cup seam
+    wire = inB * fr * step(p.y, ny + 0.004) * uwLine(dWire - 0.001, 0.0058);
+    stitch = max(stitch, inB * fr * step(p.y, ny + 0.004) * max(uwStitch(dWire - 0.0034, a + p.y), uwStitch(dWire + 0.0014, a + p.y)));
+    seam = max(seam, step(0.006, dCup) * uwLine(p.y - (ny - 0.002 + 0.16 * (a - nx) + 1.6 * (a - nx) * (a - nx)), 0.0010));   // cup seam
+    seam = max(seam, inB * fr * uwLine(a - a0, 0.0010) * step(p.y, y0) * step(fold, p.y));                                    // gore
+    seam = max(seam, inB * (1.0 - front) * uwLine(a - 0.011, 0.0011));                                                        // hook-and-eye closure
+    seam = max(seam, inB * uwLine(p.z - zs, 0.0011) * step(0.75 * uwB.w, a));                                                 // side seams
   }
 
   float body = smoothstep(0.45, 0.55, vUwRest.w) * uwC.w;         // not on the arms / hands
@@ -120,6 +156,7 @@ const PAINT = `
     fabric = mix(fabric, uwElastic * rib, onBind);
     stitch = max(stitch, uwStitch(depth - (bind - 0.0022), a + p.z + p.y));
   }
+  fabric = mix(fabric, uwElastic * 1.04, wire);
   if (waist > 0.5) {
     float rib = 0.93 + 0.09 * step(0.5, fract((a + p.z) / 0.0018));
     fabric = uwWaist * rib;
@@ -150,31 +187,59 @@ export class Skin {
     if (!p) {
       const g = mesh.geometry, pos = g.attributes.position, n = pos.count;
       const names = mesh.skeleton.bones.map((b) => b.name);
-      const arm = names.map((nm) => /^(Left|Right)(Arm|ForeArm|Hand)/.test(nm));
+      const arm = names.map((nm) => /^(Left|Right)(Arm|ForeArm|Hand)|^Head/.test(nm)); // (the head: a strap must not reach the ears)
+      const thigh = names.map((nm) => /^(Left|Right)(UpLeg|Leg)/.test(nm));
+      const legW = new Float32Array(n);
       const si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
       const rest = new Float32Array(4 * n);
       for (let i = 0; i < n; i++) {
         let aw = 0;
-        for (let k = 0; k < 4; k++) if (arm[si.getComponent(i, k)]) aw += sw.getComponent(i, k);
+        for (let k = 0; k < 4; k++) { const bn = si.getComponent(i, k), wk = sw.getComponent(i, k); if (arm[bn]) aw += wk; if (thigh[bn]) legW[i] += wk; }
         rest[4 * i] = pos.getX(i); rest[4 * i + 1] = pos.getY(i); rest[4 * i + 2] = pos.getZ(i); rest[4 * i + 3] = 1 - aw;
       }
       g.setAttribute('uwRest', new THREE.BufferAttribute(rest, 4));
-      const H = body.landmarks.heightsCm, U = UNDERWEAR, L = body.landmarks.points;
+      g.setAttribute('uwLeg', new THREE.BufferAttribute(legW, 1));
+      const H = body.landmarks.heightsCm, U = UNDERWEAR.dark, L = body.landmarks.points;
       const crotch = (body.sliders.find((x) => x.id === 'legLength')?.default ?? H.thigh + 2) / 100;
       // half widths and the side-seam depth on the Basis: widest torso vertex near a height
       const widest = (yCm) => { let bx = 0, bz = 0; for (let i = 0; i < n; i++) { if (rest[4 * i + 3] < 0.5 || Math.abs(rest[4 * i + 1] - yCm / 100) > 0.012) continue; const ax = Math.abs(rest[4 * i]); if (ax > bx) { bx = ax; bz = rest[4 * i + 2]; } } return [bx, bz]; };
       const [hipHalf, sideZ] = widest(H.hips);
       const female = Boolean(H.underbust);
-      const [chestHalf] = female ? widest(H.underbust) : [0];
+      const [chestHalf, chestZ] = female ? widest(H.underbust) : [0, 0];
+      const foldY = (body.landmarks.breastFoldHeightCm ?? H.underbust + 1.5) / 100;
       // shoulder height where the strap crosses it (highest torso vertex near x = 7.8 cm)
       let shoulderY = 0;
-      for (let i = 0; i < n; i++) if (rest[4 * i + 3] > 0.5 && Math.abs(Math.abs(rest[4 * i]) - 0.078) < 0.01) shoulderY = Math.max(shoulderY, rest[4 * i + 1]);
+      for (let i = 0; i < n; i++) if (rest[4 * i + 3] > 0.5 && Math.abs(Math.abs(rest[4 * i]) - 0.088) < 0.01) shoulderY = Math.max(shoulderY, rest[4 * i + 1]);
+      // the groin crease on the front: where the skin goes from trunk to thigh by weight; y = c0 + c1 a + c2 a^2
+      const E = new THREE.Vector4(0, 0, 0, 0);
+      {
+        const M = [0, 0, 0, 0, 0], Rv = [0, 0, 0]; let cnt = 0;
+        for (let i = 0; i < n; i++) {
+          const ax = Math.abs(rest[4 * i]), y = rest[4 * i + 1];
+          if (legW[i] < 0.35 || legW[i] > 0.65 || rest[4 * i + 2] < sideZ + 0.01 || ax < 0.03 || y > H.hips / 100 + 0.08 || y < crotch - 0.05) continue;
+          let q = 1; for (let k = 0; k < 5; k++) { M[k] += q; if (k < 3) Rv[k] += q * y; q *= ax; }
+          cnt++;
+        }
+        if (cnt >= 6) {
+          // normal equations of the quadratic fit (3 x 3, Cramer)
+          const [s0, s1, s2, s3, s4] = M, det = s0 * (s2 * s4 - s3 * s3) - s1 * (s1 * s4 - s3 * s2) + s2 * (s1 * s3 - s2 * s2);
+          if (Math.abs(det) > 1e-14) {
+            const c0 = (Rv[0] * (s2 * s4 - s3 * s3) - s1 * (Rv[1] * s4 - s3 * Rv[2]) + s2 * (Rv[1] * s3 - s2 * Rv[2])) / det;
+            const c1 = (s0 * (Rv[1] * s4 - s3 * Rv[2]) - Rv[0] * (s1 * s4 - s3 * s2) + s2 * (s1 * Rv[2] - Rv[1] * s2)) / det;
+            const c2 = (s0 * (s2 * Rv[2] - Rv[1] * s3) - s1 * (s1 * Rv[2] - Rv[1] * s2) + Rv[0] * (s1 * s3 - s2 * s2)) / det;
+            E.set(c0, c1, c2, 1);
+          }
+        }
+      }
       const uniforms = {
         uwColor: { value: new THREE.Color(U.color) }, uwElastic: { value: new THREE.Color(U.elastic) },
         uwWaist: { value: new THREE.Color(U.waistband) }, uwThread: { value: new THREE.Color(U.thread) },
         uwA: { value: new THREE.Vector4(H.hips / 100, crotch, hipHalf, sideZ) },
         uwB: { value: new THREE.Vector4(female ? H.underbust / 100 : 0, L.nipple[1], Math.abs(L.nipple[0]), chestHalf) },
         uwC: { value: new THREE.Vector4(H.waist / 100, shoulderY, female ? 0 : 1, 1) },
+        uwE: { value: E },
+        uwF: { value: new THREE.Vector4(0, 0, 0, 0) },
+        uwD: { value: new THREE.Vector4(chestZ, foldY, female ? Math.abs(L.nipple[0]) - 0.012 : 0, L.nipple[2]) },
       };
       const mat = mesh.material;
       const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey?.() ?? '';
@@ -183,13 +248,13 @@ export class Skin {
         Object.assign(sh.uniforms, uniforms);
         sh.vertexShader = sh.vertexShader
           .replace('#include <common>', `#include <common>\n${DECL_V}`)
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvUwRest = uwRest;');
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvUwRest = uwRest; vUwLeg = uwLeg;');
         sh.fragmentShader = sh.fragmentShader
           .replace('#include <common>', `#include <common>\n${DECL_F}`)
           .replace('#include <color_fragment>', `#include <color_fragment>\nfloat uwInside = 0.0;\n${PAINT}`)
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${ROUGH}`);
       };
-      mat.customProgramCacheKey = () => `${key}+skin-v2`;
+      mat.customProgramCacheKey = () => `${key}+skin-v5`;
       mat.needsUpdate = true;
       p = { uniforms, mat, base: mat.color.clone() };
       this.per.set(mesh, p);
@@ -199,6 +264,8 @@ export class Skin {
   }
 
   setTone(id) { if (SKIN_TONES.some((t) => t.id === id)) { this.tone = id; this._apply(); } }
+  /** Breast size for the cut of the cups: the solved breast_max influence (0 Basis .. 1 largest). */
+  setBust(u) { this.bust = Math.min(1, Math.max(0, u || 0)); this._apply(); }
   setUnderwear(on) { this.underwear = Boolean(on); this._apply(); }
 
   _apply() {
@@ -206,6 +273,10 @@ export class Skin {
     if (!p) return;
     const t = SKIN_TONES.find((x) => x.id === this.tone);
     if (t?.color) p.mat.color.set(t.color); else p.mat.color.copy(p.base);
+    const U = UNDERWEAR[t?.underwear ?? 'dark'];
+    p.uniforms.uwColor.value.set(U.color); p.uniforms.uwElastic.value.set(U.elastic);
+    p.uniforms.uwWaist.value.set(U.waistband); p.uniforms.uwThread.value.set(U.thread);
     p.uniforms.uwC.value.w = this.underwear ? 1 : 0;
+    p.uniforms.uwF.value.x = this.bust ?? 0;
   }
 }

@@ -122,29 +122,6 @@ export class Garment {
     return mat;
   }
 
-  /**
-   * Body shader: the armpit corrective only (gFold, cloth/fold.js). There is no "cover" mask any
-   * more (2026-12-01): the skin under the cloth used to be discarded wherever the cloth lay over it,
-   * which hid collision errors instead of fixing them (a buttock through the shirt in the run). The
-   * whole body is always drawn; what shows through the cloth is a physics error to fix.
-   */
-  _patchBody(mesh) {
-    const patch = (sh) => {
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 gFold;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += gFold;'); // armpit corrective, rest space
-    };
-    for (const mat of [mesh.material, mesh.customDepthMaterial].filter(Boolean)) {
-      const prev = mat.onBeforeCompile;
-      const key = mat.customProgramCacheKey?.() ?? '';
-      mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); patch(sh); };
-      mat.customProgramCacheKey = () => `${key}+garment-fold-v1`;
-      mat.needsUpdate = true;
-    }
-    const n = mesh.geometry.attributes.position.count;
-    mesh.geometry.setAttribute('gFold', new THREE.BufferAttribute(new Float32Array(3 * n), 3));
-  }
-
   /** Prepare a body mesh (after Jiggle.attach, which adds jiggleW / jiggleArm) and show its shirt. */
   attach(mesh, body) {
     let p = this.per.get(mesh);
@@ -154,7 +131,6 @@ export class Garment {
         index: g.index.array, basePos: g.attributes.position.array, skinIndex: g.attributes.skinIndex.array,
         skinWeight: g.attributes.skinWeight.array, boneNames: mesh.skeleton.bones.map((b) => b.name), landmarks: body.landmarks,
       });
-      this._patchBody(mesh);
       const shell = this._shellMesh(mesh, S);
       const tube = this._tubeMesh(mesh);
       p = { S, shell, tube, mesh };
@@ -270,21 +246,6 @@ export class Garment {
 
   /** WP20: show the stitched shirt instead of the shell (the shell's fit numbers stay valid). */
   setStitched(on) { this.stitched = Boolean(on); this._visibility(); }
-
-  /**
-   * Armpit corrective from the live simulation (cloth/fold.js): rest-space displacement d (cm, 3 per
-   * entry of idx) of the body vertices idx; k = cm per model unit. null clears it (no simulation running).
-   */
-  setFold(idx, d = null, k = 1) {
-    const at = this.cur?.mesh.geometry.attributes.gFold;
-    if (!at) return;
-    if (!idx) { if (this.folded) { at.array.fill(0); at.needsUpdate = true; this.folded = false; } return; }
-    const a = at.array, s = 1 / k;
-    for (let q = 0; q < idx.length; q++) { const o = 3 * idx[q]; a[o] = d[3 * q] * s; a[o + 1] = d[3 * q + 1] * s; a[o + 2] = d[3 * q + 2] * s; }
-    at.needsUpdate = true;
-    this.folded = true;
-  }
-
 
   setOn(on) { this.on = Boolean(on); if (this.on) this.dirty = true; this._visibility(); }
   setMap(on) { this.mapOn = Boolean(on); this._visibility(); }

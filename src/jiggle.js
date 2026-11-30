@@ -238,6 +238,8 @@ export class Jiggle {
         const bMax = influences[`${r.extra}_max`] ?? 0;
         const bMin = influences[`${r.extra}_min`] ?? 0;
         t = 0.3 * (1 - 0.9 * Math.min(1, bMin)) + 0.7 * bMax + 0.3 * (influences[`${r.key}_max`] ?? 0);
+        // a worn bra carries the breast: its motion against the ribcage is roughly halved
+        t *= 1 - (this.support ?? 0);
       }
       this.tissue[ri] = Math.min(1.25, Math.max(0, t));
     });
