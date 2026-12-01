@@ -6717,7 +6717,8 @@
    },
    "solve": {
     "maxWeight": {
-     "headWidth": 1.6
+     "headWidth": 1.6,
+     "shoulderWidth": 1.4
     },
     "ignoreEffects": {
      "chest": [
@@ -12722,7 +12723,8 @@
    },
    "solve": {
     "maxWeight": {
-     "headWidth": 1.6
+     "headWidth": 1.6,
+     "shoulderWidth": 1.4
     }
    }
   }

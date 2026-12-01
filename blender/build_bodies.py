@@ -2454,13 +2454,13 @@ def build_sex(sex, a, report):
     }
     # head-size keys may be driven past the usual 1.25 weight cap: the height-keeping root scale shrinks the
     # head again, so the slider maximum needs a larger key weight (orchestrator fix after WP13)
-    entry["solve"] = {"maxWeight": {"headWidth": 1.6}}
+    entry["solve"] = {"maxWeight": {"headWidth": 1.6, "shoulderWidth": 1.4}}
     if wp12 is not None:
         entry["build"]["wp12"] = wp12
         # WP12 solver semantics: the Chest slider is the ribcage (bust with the breasts at their Basis
         # size); the breast keys' effect on the chest measurement is ignored when solving, and the
         # panel shows the full bust as a derived read-out from the linear model with all effects
-        entry["solve"] = {"maxWeight": {"headWidth": 1.6},
+        entry["solve"] = {"maxWeight": {"headWidth": 1.6, "shoulderWidth": 1.4},
                           "ignoreEffects": {"chest": ["breast_min", "breast_max"],
                                             "breast": [k for k in key_names_of(sex) if not k.startswith("breast_")]},
                           "note": "when solving, the listed keys' effect on the measurement is set to 0: Breasts never "

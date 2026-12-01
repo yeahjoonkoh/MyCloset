@@ -13,9 +13,9 @@ import * as THREE from 'three';
 export const BRA = {
   liftCm: [0.4, 3.4],     // lift of the lower pole and nipple: smallest .. largest breast
   centreCm: [0.2, 1.2],   // towards the centre line
-  upperCm: [0.2, 1.5],    // forward fill of the upper pole (the lifted volume)
-  lowerCm: [0.0, 0.5],    // the underside is taken in by the cup
-  radiusCm: 8,            // nipple to fold on the Basis: the height scale of the profile
+  upperCm: [0.0, 0.5],    // forward fill of the upper pole (the lifted volume; 0.2 .. 1.5 pushed the breast out in front)
+  lowerCm: [0.0, 0.3],    // the underside is taken in by the cup
+  radiusCm: 5,            // nipple to fold on the Basis: the height scale of the profile
 };
 
 const mixr = (r, u) => r[0] + (r[1] - r[0]) * u;

@@ -1507,3 +1507,27 @@ disk is 98 % full and iCloud offloaded the project files again and again mid-run
   drive it. All 8 suites pass; production build passes.
 - Not done: hands (finger between cloth points), armpit rim triangles, hoodie cuff over the hand, hoodie at
   ~0.83 speed. The male boxer briefs were left as they are (legs to mid thigh by design).
+
+## 22. 2026-12-01, fifth round (user: "male shoulders are too narrow, breasts are extruded forwards, panties are painted in the inner thighs")
+
+- **Shoulders** (`src/shoulders.js`, `update()` in `src/main.js`): Shoulder width is bideltoid breadth with the
+  arms hanging; the build measures its band on the A-pose, where the raised upper arms add 3 - 4 cm. Measured with
+  the arm chains turned down: male 86 kg 47.7 cm for a 51.1 cm target, female 68 kg 41.9 for 45.1 (both sexes
+  ~7 % narrow). `update()` now measures the hanging breadth on the solved body and re-solves with the target
+  moved by the difference (<= 4 rounds, warm start per sex); `predicted.shoulderWidth` is the measured value.
+  `solve.maxWeight.shoulderWidth` 1.4 (bodies.json and build_bodies.py) so the upper range stays reachable:
+  male 42 .. 58.5 cm hanging (a 64 cm request clamps). The build's own A-pose definition is unchanged.
+- **Bra shape**: the forward fill of the upper pole was 0.2 .. 1.5 cm and read as the breast pushed out in
+  front; now 0 .. 0.5 cm (underside 0 .. 0.3). Lift and gathering unchanged.
+- **Briefs**: the gusset ran 3 cm below the crotch, i.e. onto the inner thighs, front and back. The lower limit
+  is now the crotch itself (lowest trunk skin on the centre line, found per body).
+- All 8 suites and the production build pass.
+- Later the same round (user: "panties not fixed, bra is too low and positioned too low"), seen on the default
+  68 kg body in idle:
+  - **Bra position**: the wires were drawn at `landmarks.breastFoldHeightCm` (the tape height, 8 cm under the
+    nipple); the real fold on the mesh is 5 cm under it, so the wires hung 3 cm below the breast. `skin.js` now
+    finds the fold on the body (first minimum of the front surface under the nipple); wire half width 8 cm, band
+    and wings are measured from that fold (the whole bra sits 3 cm higher). `BRA.radiusCm` 8 -> 5.
+  - **Briefs**: the front panel still widened below the groin crease (the turn into the gusset started 9.5 cm
+    from the centre, i.e. on the tops of the thighs). The opening now follows the crease to 4 cm from the centre
+    and only there turns down: a gusset ~6 cm wide, ending at the crotch.

@@ -88,8 +88,9 @@ const PAINT = `
     float dTop = top - p.y, dLeg = p.y - leg;
     // ... and not on the thigh: the front opening runs along the groin crease (fitted on this body) and
     // turns down into the gusset between the legs
-    float crease = uwE.x + uwE.y * a + uwE.z * a * a + 0.004 - 0.10 * pow(1.0 - smoothstep(0.012, 0.095, a), 1.6);
+    float crease = uwE.x + uwE.y * a + uwE.z * a * a + 0.004 - 0.10 * (1.0 - smoothstep(0.008, 0.040, a));
     dLeg = min(dLeg, mix(1.0, 0.8 * (p.y - crease), front * step(0.5, uwE.w)));
+    dLeg = min(dLeg, p.y - (uwF.y - 0.003));                       // and never below the crotch itself: that is inner thigh
     float d = min(dTop, dLeg);
     if (d > depth) { depth = d; bind = dLeg < dTop ? 0.0060 : 0.012; }
     seam = max(seam, front * uwLine(p.y - (crotchY + 0.040 + 0.6 * a * a / 0.05), 0.0011) * step(a, 0.055));   // gusset
@@ -101,7 +102,7 @@ const PAINT = `
   if (male < 0.5 && uwB.x > 0.0) {
     float ub = uwB.x, ny = uwB.y, nx = uwB.z;
     float zs = uwD.x, fold = uwD.y, R = uwD.z, zf = zs + 0.030;
-    float bottom = fold - 0.015, Ry = ny - fold + 0.003;
+    float bottom = fold - 0.016, Ry = ny - fold + 0.003;
     // the wire: lower half of an ellipse round the breast, from the gore to under the arm
     float ex = (a - nx) / R, ey = (p.y - ny) / Ry;
     float dWire = (1.0 - sqrt(ex * ex + ey * ey)) * min(R, Ry);
@@ -109,7 +110,7 @@ const PAINT = `
     float a0 = nx - R, y0 = ny + 0.002 + 0.030 * grow, a1 = nx + 0.016, y1 = ny + 0.070, sideTop = ny - 0.014;
     // neckline: from the top of the gore up to the strap, then down the side to the wing
     float topIn = y0 + (y1 - y0) * pow(clamp((a - a0) / (a1 - a0), 0.0, 1.0), 0.85 - 0.25 * grow);
-    float backTop = ub + 0.028;
+    float backTop = bottom + 0.032;
     // ... (outside the strap the edge is a function of depth: there the surface turns to the side)
     float wingTop = backTop + (sideTop - backTop) * smoothstep(zs - 0.07, zs + 0.02, p.z);
     float rise = max(smoothstep(zf, uwD.w - 0.015, p.z), (1.0 - smoothstep(a1, a1 + 0.035, a)) * smoothstep(zf, zf + 0.02, p.z));
@@ -206,7 +207,21 @@ export class Skin {
       const [hipHalf, sideZ] = widest(H.hips);
       const female = Boolean(H.underbust);
       const [chestHalf, chestZ] = female ? widest(H.underbust) : [0, 0];
-      const foldY = (body.landmarks.breastFoldHeightCm ?? H.underbust + 1.5) / 100;
+      // the breast fold: under the nipple, where the front surface is deepest between the mound and the
+      // ribcage (the landmark in bodies.json is the tape height, 3 cm lower: wires drawn there hung
+      // below the breast)
+      let foldY = (body.landmarks.breastFoldHeightCm ?? H.underbust + 1.5) / 100;
+      if (female) {
+        const nxL = Math.abs(L.nipple[0]), nyL = L.nipple[1];
+        let best = Infinity, by = foldY;
+        for (let y = nyL - 0.02; y >= nyL - 0.10; y -= 0.005) {
+          let z = -Infinity;
+          for (let i = 0; i < n; i++) if (Math.abs(Math.abs(rest[4 * i]) - nxL) < 0.012 && Math.abs(rest[4 * i + 1] - y) < 0.006 && rest[4 * i + 2] > z) z = rest[4 * i + 2];
+          if (!(z > -1)) continue;
+          if (z < best - 0.0005) { best = z; by = y; } else if (z > best + 0.002) break;   // the first (highest) minimum
+        }
+        foldY = Math.max(by, foldY);
+      }
       // shoulder height where the strap crosses it (highest torso vertex near x = 7.8 cm)
       let shoulderY = 0;
       for (let i = 0; i < n; i++) if (rest[4 * i + 3] > 0.5 && Math.abs(Math.abs(rest[4 * i]) - 0.088) < 0.01) shoulderY = Math.max(shoulderY, rest[4 * i + 1]);
@@ -231,6 +246,10 @@ export class Skin {
           }
         }
       }
+      // the crotch itself: the lowest trunk skin on the centre line
+      let crotchTrue = Infinity;
+      for (let i = 0; i < n; i++) if (legW[i] < 0.5 && rest[4 * i + 3] > 0.5 && Math.abs(rest[4 * i]) < 0.012 && rest[4 * i + 1] > crotch - 0.08) crotchTrue = Math.min(crotchTrue, rest[4 * i + 1]);
+      if (!Number.isFinite(crotchTrue)) crotchTrue = crotch;
       const uniforms = {
         uwColor: { value: new THREE.Color(U.color) }, uwElastic: { value: new THREE.Color(U.elastic) },
         uwWaist: { value: new THREE.Color(U.waistband) }, uwThread: { value: new THREE.Color(U.thread) },
@@ -238,8 +257,8 @@ export class Skin {
         uwB: { value: new THREE.Vector4(female ? H.underbust / 100 : 0, L.nipple[1], Math.abs(L.nipple[0]), chestHalf) },
         uwC: { value: new THREE.Vector4(H.waist / 100, shoulderY, female ? 0 : 1, 1) },
         uwE: { value: E },
-        uwF: { value: new THREE.Vector4(0, 0, 0, 0) },
-        uwD: { value: new THREE.Vector4(chestZ, foldY, female ? Math.abs(L.nipple[0]) - 0.012 : 0, L.nipple[2]) },
+        uwF: { value: new THREE.Vector4(0, crotchTrue, 0, 0) },
+        uwD: { value: new THREE.Vector4(chestZ, foldY, female ? Math.min(0.08, Math.abs(L.nipple[0]) - 0.012) : 0, L.nipple[2]) },
       };
       const mat = mesh.material;
       const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey?.() ?? '';
@@ -254,7 +273,7 @@ export class Skin {
           .replace('#include <color_fragment>', `#include <color_fragment>\nfloat uwInside = 0.0;\n${PAINT}`)
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${ROUGH}`);
       };
-      mat.customProgramCacheKey = () => `${key}+skin-v5`;
+      mat.customProgramCacheKey = () => `${key}+skin-v8`;
       mat.needsUpdate = true;
       p = { uniforms, mat, base: mat.color.clone() };
       this.per.set(mesh, p);

@@ -7,6 +7,7 @@ import { clearanceAngles, CLEARANCE, ArmFit, ARM_FIT } from './clearance.js';
 import { Jiggle } from './jiggle.js';
 import { Skin, SKIN_TONES } from './skin.js';
 import { BraShape } from './braShape.js';
+import { bideltoidCm } from './shoulders.js';
 import { PoseDelay } from './poseDelay.js';
 import { BodyFold } from './bodyFold.js';
 import { Garment } from './garment.js';
@@ -57,6 +58,7 @@ let est = null;
 let model = null;      // prepareBody() of the current sex
 let body = null;       // bodies.json entry of the current sex
 let solution = null;
+const shoulderOff = {};       // per sex: last A-pose minus hanging shoulder breadth (cm), warm start for update()
 let sexRequest = 0;
 let animator = null;   // null until animations_mixamo.glb is loaded (the body works without it)
 let armFit = null;     // geometric arm-hang fit (clearance.js), with its own sampler skeleton
@@ -333,6 +335,21 @@ function update({ reestimate = true } = {}) {
   if (reestimate) reestimateValues();
   solution = solveBody(model, state.heightCm, state.values);
   mannequin.apply(solution);
+  // Shoulder width is the breadth with the arms hanging (shoulders.js); the keys are calibrated on the
+  // A-pose, which reads 3 - 4 cm more. Re-solve with the target moved by the measured difference.
+  {
+    const want = state.values.shoulderWidth;
+    let off = shoulderOff[state.sex] ?? 0, got = null;
+    for (let it = 0; it < 4 && want !== undefined; it++) {
+      if (off) { solution = solveBody(model, state.heightCm, { ...state.values, shoulderWidth: want + off }); mannequin.apply(solution); }
+      got = bideltoidCm(mannequin, solution.scale);
+      if (got === null) break;
+      const err = want - got;
+      if (Math.abs(err) < 0.1 || (it > 0 && solution.clamped.includes('shoulderWidth'))) break;
+      off += err;
+    }
+    if (got !== null) { shoulderOff[state.sex] = off; solution.predicted.shoulderWidth = got; solution.residual.shoulderWidth = got - want; }
+  }
   if (animator) {
     // Leg clearance from the solved measurements at root scale 1; arm hang fitted to the geometry.
     const m1 = Object.fromEntries(model.ids.map((id) => [id, solution.predicted[id] / solution.scale]));
