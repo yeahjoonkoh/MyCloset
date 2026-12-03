@@ -1,21 +1,40 @@
-MIT License
+MyCloset License
 
-Copyright (c) 2026 yeahjoon
+Copyright (c) 2026 yeahjoon. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Ownership
+   This repository (the "Software": source code, shaders, build scripts, tests,
+   documentation and the original assets produced by them) is the property of
+   the copyright holder.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. No licence granted
+   No permission is given to use, copy, modify, merge, publish, distribute,
+   sublicense, sell, host, or create derivative works of the Software, in whole
+   or in part, without the prior written permission of the copyright holder.
+   Access to the Software does not grant any right to it.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. Permitted viewing
+   Persons the copyright holder has given access to may read the Software and
+   run it locally for the sole purpose of reviewing or evaluating it. No copy
+   may be kept or passed on once that purpose has ended.
+
+4. Third-party material
+   This licence covers only the copyright holder's own work. Third-party
+   material keeps its own terms and is not relicensed here: see CREDITS.md
+   (MakeHuman / MPFB2 body mesh and targets, ANSUR II data, three.js and other
+   dependencies, and animation clips baked from Adobe Mixamo animations, which
+   remain subject to Adobe's Mixamo terms).
+
+5. Earlier versions
+   Versions of the Software published before this licence was adopted were
+   released under the MIT License. That grant continues to apply to those
+   versions only; it does not extend to this or any later version.
+
+6. No warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+   DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+   SOFTWARE OR ITS USE.
+
+Requests for permission: contact the copyright holder through the GitHub
+account that owns this repository.

@@ -61,12 +61,14 @@ see `data/mixamo/README.md`) and `docs/review/` (review renders).
 
 ## License
 
-The source code in this repository is released under the MIT License (see `LICENSE`).
+This repository is proprietary: all rights reserved (see `LICENSE`). No permission is given to use,
+copy, modify or distribute it without the copyright holder's written permission. Versions published
+before 2026-12-03 were released under the MIT License, which still applies to those versions only.
 
-The MIT License covers the code only. Third-party material keeps its own terms: the MakeHuman /
-MPFB2 body mesh and targets are CC0, the ANSUR II data is public domain, and the animation clips in
-`public/mannequin/animations_mixamo.glb` are baked from Adobe Mixamo animations and remain subject
-to Adobe's Mixamo terms.
+The licence covers the author's own work only. Third-party material keeps its own terms: the
+MakeHuman / MPFB2 body mesh and targets are CC0, the ANSUR II data is public domain, and the animation
+clips in `public/mannequin/animations_mixamo.glb` are baked from Adobe Mixamo animations and remain
+subject to Adobe's Mixamo terms.
 
 ## Credits
 
