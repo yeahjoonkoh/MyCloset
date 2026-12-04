@@ -1531,3 +1531,25 @@ disk is 98 % full and iCloud offloaded the project files again and again mid-run
   - **Briefs**: the front panel still widened below the groin crease (the turn into the gusset started 9.5 cm
     from the centre, i.e. on the tops of the thighs). The opening now follows the crease to 4 cm from the centre
     and only there turns down: a gusset ~6 cm wide, ending at the crotch.
+
+## 23. 2026-12-03 (user: "i turned jiggle off then the breasts stopped showing out from the shirt. so it is the problem")
+
+- **Measured first.** `test/lib/bench.mjs` gained `SOFT=1` (the soft-tissue motion as on the page: sent with every
+  pose, added to the skin the POKE check looks at), `SOFT=draw` (drawn only), `SUPPORT=0.5`, `MANUAL='{"breast":24}'`.
+  Run, tee M, 68 kg, torso vertices outside the cloth per frame: no motion 5, collided 5, drawn only 61 (all on the
+  breasts). Bust 24 cm: 8 / 21 / 121. On the page (real loop driven by a timer; chest-region skin against the drawn
+  cloth): simulated cloth 3 - 6 per frame, the settled drape on a moving body up to 48.
+- **Cause 1: a cloth that is not being simulated did not move with the skin.** Since 2026-12-01 the cloth shader
+  no longer adds the soft offsets (the simulation collides with the moving skin). But the settled drape is also
+  drawn on a moving body: between a drape and the live start, after a pause or a failure. There the bust swung
+  out through the shirt. `clothMesh.js ride` (uniform, `Jiggle.patch(shader, gate)`): 1 while the cloth is not
+  simulated (it rides with the skin by its bound weights), 0 for live frames (`setPositions(x, k, true)`).
+- **Cause 2: the ribcage swung with the breasts.** The chest region's weight was the larger of chest_max (ribcage
+  girth) and breast_max, so the front and side of the ribcage moved as soft tissue; next to the armpit, where the
+  cloth is held between arm and torso, that skin came through. `jiggle.js regionWeights`: where the extra key
+  exists (female breast) it alone is the region (500 -> 291 vertices).
+- After, page, run: simulated 0 / 0 / 10 bust vertices showing (median / p95 / max), riding 0 / 2 / 2. All 8
+  suites pass; production build OK.
+- **Open.** The armpit-crease vertices (rest x +-15, y 114 - 120) show with or without soft motion (the rig, not
+  the springs). Bust 24 cm in the benchmark still 21 against 8 without motion (not re-run after cause 2). The
+  springs are one rigid lump per region, with a fixed frequency whatever the mass.

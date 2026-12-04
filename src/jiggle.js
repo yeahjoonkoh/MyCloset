@@ -1,7 +1,7 @@
 // Soft-tissue secondary motion (PLAN.md section 13, WP11).
 // - Region weights per vertex are derived at load from the body's own morph targets: the
 //   normalised delta magnitude of waist_max (belly, front / sides only), chest_max (front only; female:
-//   also breast_max, WP12),
+//   breast_max instead, the ribcage does not swing),
 //   hips_max (buttocks, back / sides), thigh_max (on the thigh bones) and upperArm_max (on the
 //   upper-arm bones); zero on head, neck, forearms, hands, shins and feet; smoothed over the welded
 //   mesh; summed weight capped at 1. No asset data beyond the morph targets.
@@ -90,10 +90,14 @@ export function regionWeights(mesh, keys, skel) {
   }
   const out = JIGGLE.regions.map(() => new Float32Array(n));
   JIGGLE.regions.forEach((r, ri) => {
-    // The region's own _max key and (WP12, female chest) the extra key, e.g. breast_max: each is
-    // normalised by its own 98th percentile; the region weight is the larger of the two.
-    const targets = [r.key, r.extra].map((id) => keys.find((k) => k.id === id))
-      .map((k) => k && geo.morphAttributes.position?.[mesh.morphTargetDictionary[k.max]]).filter(Boolean);
+    // The region's own _max key, or (WP12, female chest) the extra key, e.g. breast_max, normalised
+    // by its 98th percentile.
+    // (2026-12-03) Where the extra key exists it alone is the soft tissue: the chest key is the ribcage
+    // girth, and with it the whole front and side of the ribcage swung as one lump with the breasts
+    // (bone does not move against bone). Next to the armpit, where the cloth is held between arm and
+    // torso, that skin came through the shirt by 0.2 - 1.4 cm in the run.
+    const morph = (id) => { const k = keys.find((q) => q.id === id); return k && geo.morphAttributes.position?.[mesh.morphTargetDictionary[k.max]]; };
+    const targets = [morph(r.extra) ?? morph(r.key)].filter(Boolean);
     if (!targets.length) return;
     const base = new Float32Array(n);
     for (const t of targets) {
@@ -205,11 +209,13 @@ export class Jiggle {
    * Shader patch that adds the soft-motion offsets after skinning. Also used by meshes that carry
    * copies of the body's `jiggleW` / `jiggleArm` attributes and share its skeleton (WP17 shirt).
    */
-  patch(shader) {
+  patch(shader, gate = null) {
     shader.uniforms.jiggleOff = this.uniform;
+    if (gate) shader.uniforms.jiggleGate = gate; // { value: 0..1 }: how much of the motion this mesh takes (cloth/clothMesh.js)
+    const apply = gate ? `{ vec3 jiggleT0 = transformed;\n${VERTEX_APPLY}\ntransformed = mix(jiggleT0, transformed, jiggleGate); }` : VERTEX_APPLY;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_DECL}`)
-      .replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${VERTEX_APPLY}`);
+      .replace('#include <common>', `#include <common>\n${VERTEX_DECL}${gate ? 'uniform float jiggleGate;\n' : ''}`)
+      .replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${apply}`);
   }
 
   _inject(mesh) {

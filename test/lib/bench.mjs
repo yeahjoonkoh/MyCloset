@@ -19,7 +19,7 @@ const { LiveSim } = await mod('src/cloth/live.js');
 
 const L = await bodyLoader(root);
 const garment = JSON.parse(readFileSync(`${root}/public/garments/${gname}.json`));
-const b = await L.body('female', 163, kg);
+const b = await L.body('female', 163, kg, JSON.parse(process.env.MANUAL ?? '{}')); // MANUAL='{"breast":22}': measurements set by hand
 const S = prepareShape(b), F = prepareBodyFit(S, b);
 const inp = clothBodyInput(S, F, { ...b, garment, size });
 const J = new DrapeJob({ garment, size, h: 2, body: { ...inp, key: `bench${kg}` } });
@@ -44,6 +44,42 @@ const P = await clipPlayer(root, L, b, { arm, leg: 0 });
     if (Math.abs(x[a]) < 12) s += nx * x[a] * 0 + nz * (x[a + 2] - 2); } // torso panels: outward ~ along z away from the body axis
   globalThis.pokeSign = s >= 0 ? 1 : -1; }
 const B = new Float64Array(12 * P.nb);
+// SOFT=1: the body's soft-tissue motion (jiggle.js) as on the page: the slot offsets go to the simulation with
+// every pose and are added to the skin the POKE check looks at. SOFT=draw: drawn only, the cloth collides with
+// the rigid body (the state before 2026-12-01). SUPPORT=0.5: a worn bra (chest motion halved).
+let soft = null;
+if (process.env.SOFT) {
+  const { regionWeights, JIGGLE } = await mod('src/jiggle.js');
+  const { Springs, softClamp } = await mod('src/spring.js');
+  const w = regionWeights(b.mesh, b.model.keys, b.skel), nv = w[0].length, base = b.basePos;
+  const slots = [];
+  JIGGLE.regions.forEach((r, ri) => (r.drive.length === 2 ? ['Left', 'Right'] : ['']).forEach((side, q) => slots.push({ ri, side, bone: b.boneNames.indexOf(r.drive[q]), sign: side === 'Right' ? -1 : 1 })));
+  const cen = slots.map((s) => { const c = [0, 0, 0]; let sum = 0;
+    for (let i = 0; i < nv; i++) { const x = base[3 * i], wi = w[s.ri][i] * (s.side ? (s.sign * x > 0 ? 1 : 0) : 1); if (!wi) continue; c[0] += wi * x; c[1] += wi * base[3 * i + 1]; c[2] += wi * base[3 * i + 2]; sum += wi; }
+    return c.map((v) => (sum ? v / sum : 0) * k); });
+  const inf = b.solution.influences, sup = Number(process.env.SUPPORT ?? 0);
+  const tissue = JIGGLE.regions.map((r) => {
+    const wMax = Math.max(inf[`${r.key}_max`] ?? 0, r.also ? 0.7 * (inf[`${r.also}_max`] ?? 0) : 0), wMin = inf[`${r.key}_min`] ?? 0;
+    let t = 0.2 * Math.max(0, 1 - wMin / 0.5) + wMax;
+    if (r.extra && `${r.extra}_max` in inf) t = (0.3 * (1 - 0.9 * Math.min(1, inf[`${r.extra}_min`] ?? 0)) + 0.7 * (inf[`${r.extra}_max`] ?? 0) + 0.3 * (inf[`${r.key}_max`] ?? 0)) * (1 - sup);
+    return Math.min(1.25, Math.max(0, t)); });
+  const sw = new Float32Array(4 * nv);
+  for (let i = 0; i < nv; i++) for (let q = 0; q < 4; q++) sw[4 * i + q] = w[q][i];
+  const weights = { w: sw, arm: Float32Array.from(w[4]), x: Float32Array.from({ length: nv }, (_, v) => inp.pos[3 * v]) };
+  coll.setSoft(weights); // (also used by the POKE check; without setJiggle the collision ignores it)
+  const springs = new Springs(slots.map((s) => JIGGLE.regions[s.ri])), anchors = new Float64Array(3 * slots.length);
+  soft = { J: new Float32Array(27), peak: new Float32Array(9), tissue, collide: process.env.SOFT !== 'draw',
+    step(dt, Bm) {
+      slots.forEach((s, q) => { const o = 12 * s.bone, c = cen[q]; for (let r = 0; r < 3; r++) anchors[3 * q + r] = (Bm[o + 4 * r] * c[0] + Bm[o + 4 * r + 1] * c[1] + Bm[o + 4 * r + 2] * c[2] + Bm[o + 4 * r + 3]) / 100; });
+      springs.step(dt, anchors);
+      slots.forEach((s, q) => { const r = JIGGLE.regions[s.ri]; let x = springs.x[3 * q], y = springs.x[3 * q + 1], z = springs.x[3 * q + 2];
+        const len = Math.hypot(x, y, z) * tissue[s.ri] * JIGGLE.strength, l0 = Math.hypot(x, y, z);
+        const f = len > 0 ? softClamp(len, r.maxCm / 100) / l0 : 0; x *= f; y *= f; z *= f;
+        if (r.downCm && y < 0) y = -softClamp(-y, r.downCm / 100);
+        this.J[3 * q] = 100 * x; this.J[3 * q + 1] = 100 * y; this.J[3 * q + 2] = 100 * z; this.peak[q] = Math.max(this.peak[q], 100 * Math.hypot(x, y, z)); });
+      return Float32Array.from(this.J); } };
+  console.log(`soft-tissue motion ${soft.collide ? 'collided with' : 'drawn only'}; tissue ${JIGGLE.regions.map((r, i) => `${r.name} ${tissue[i].toFixed(2)}`).join(', ')}`);
+}
 const SEQ = process.env.SEQ ? process.env.SEQ.split(',').map((c) => [c, 8]) : [['walk', 5], ['run', 4], ['armRaise', 8], ['dance', 5]];
 const st = (a) => { const s = [...a].sort((x, y) => x - y); return `${s[s.length >> 1].toFixed(2)} / ${s[Math.floor(s.length * 0.95)].toFixed(2)} / ${s.at(-1).toFixed(2)}`; };
 console.log(`${gname} ${size}, female 163 cm ${kg} kg, ${sim.n} particles, ${sim.substeps} substeps   (median / p95 / max)`);
@@ -72,6 +108,7 @@ function pokeCheck(acc) {
   poke.head[0].fill(-1); poke.head[1].fill(-1);
   for (let i = 0; i < n; i++) { if (rep[i] !== i || !(edgeD[i] > 2.5)) continue; const hd = poke.head[vk[i] === 1 ? 1 : 0], h = hash(Math.floor(x[3 * i] / cell), Math.floor(x[3 * i + 1] / cell), Math.floor(x[3 * i + 2] / cell)); next[i] = hd[h]; hd[h] = i; }
   skinPositions(poke.rest, b.skinIndex, b.skinWeight, B, posed);
+  if (soft) { const o = [0, 0, 0]; for (let v = 0; v < posed.length / 3; v++) { coll._softAt(v, soft.J, o, 0); posed[3 * v] += o[0]; posed[3 * v + 1] += o[1]; posed[3 * v + 2] += o[2]; } } // the drawn skin
   let cnt = 0, worst = 0;
   for (let v = 0; v < posed.length / 3; v++) { const px = posed[3 * v], py = posed[3 * v + 1], pz = posed[3 * v + 2], ci = Math.floor(px / cell), cj = Math.floor(py / cell), ck = Math.floor(pz / cell);
     const reg = regionOf[v], head = poke.head[reg === 'upperArm' || reg === 'forearm' ? 1 : 0];
@@ -208,7 +245,7 @@ for (const [clip, secs] of SEQ) {
       busyUntil = tl + (sim.frames - fb) * RT;
     } else if (process.env.EVERY) { // EVERY=n: the page shows 60 / n frames per second (one pose every n-th 1/60 s)
       const n = Number(process.env.EVERY); if (f % n) continue; T += n / 60; P.step(n / 60, B); sim.pose(T, B);
-    } else { T += 1 / 60; P.step(1 / 60, B); sim.pose(T, B); }
+    } else { T += 1 / 60; P.step(1 / 60, B); const Js = soft ? soft.step(1 / 60, B) : null; sim.pose(T, B, false, soft?.collide ? Js : null); }
     frames++;
     if (f < 60) continue; // cross-fade
     const s = sim.stats();

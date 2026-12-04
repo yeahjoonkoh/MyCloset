@@ -124,8 +124,15 @@ export class ClothMesh {
       this.material.color.copy(col);
       this.material.sheenColor.copy(col.clone().lerp(new THREE.Color('#ffffff'), 0.35));
     });
+    // Soft-tissue motion of the body (jiggle.js). A simulated cloth collides with the moving skin
+    // (collider.js setJiggle) and takes none of it here (0). A cloth that is NOT being simulated (the
+    // settled drape on a moving body: between a drape and the live start, after a pause or a failure)
+    // lies on the skin and rides with it (1), by the weights it was bound with; without this the bust
+    // swung out through the shirt (2026-12-03: up to 48 chest vertices outside the cloth in the run).
+    this.ride = { value: 1 };
     this.depth = new THREE.MeshDepthMaterial();
-    this.depth.customProgramCacheKey = () => 'cloth-depth-v2';
+    this.depth.onBeforeCompile = (sh) => jiggle.patch(sh, this.ride);
+    this.depth.customProgramCacheKey = () => 'cloth-depth-v3';
     this.mesh = null;
     this.n = 0;
     this.k = 100; // cm per model unit (100 * scale)
@@ -138,7 +145,7 @@ export class ClothMesh {
       sheen: 0.5, sheenRoughness: 0.75, sheenColor: col.clone().lerp(new THREE.Color('#ffffff'), 0.35),
     });
     mat.onBeforeCompile = (sh) => {
-      // (no soft-tissue offsets here any more: the simulation collides with the moving skin, see collider.js setJiggle)
+      this.jiggle.patch(sh, this.ride); // only while the cloth is not simulated (this.ride)
       Object.assign(sh.uniforms, this.garment.uniforms, this.shell);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>\n${VERT_DECL}`)
@@ -148,7 +155,7 @@ export class ClothMesh {
         .replace('#include <common>', `#include <common>\n${FRAG_DECL}`)
         .replace('#include <alphatest_fragment>', `${FRAG_APPLY}\n#include <alphatest_fragment>`);
     };
-    mat.customProgramCacheKey = () => 'cloth-shirt-v4';
+    mat.customProgramCacheKey = () => 'cloth-shirt-v5';
     return mat;
   }
 
@@ -230,9 +237,10 @@ export class ClothMesh {
   }
 
   /** Positions in cm (Float32Array 3n) -> model units, smooth normals merged over seam groups. */
-  setPositions(x, k) {
+  setPositions(x, k, simulated = false) {
     if (!this.mesh) return;
     this.k = k;
+    this.ride.value = simulated ? 0 : 1; // a live frame already contains the skin's soft motion (collision)
     const geo = this.mesh.geometry, P = geo.attributes.position.array, N = geo.attributes.normal.array, n = this.n;
     for (let i = 0; i < 3 * n; i++) P[i] = x[i] / k;
     this.shell.gThick.value = this.thickCm / k;

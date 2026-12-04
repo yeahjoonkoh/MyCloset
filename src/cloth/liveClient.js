@@ -159,7 +159,7 @@ export class LiveClient {
       const t = (Tr - a.T) / (b.T - a.T), s = 1 - t;
       for (let i = 0; i < show.length; i++) show[i] = s * a.u[i] + t * b.u[i];
     } else show.set((a ?? b).u);
-    this.cloth.setPositions(show, this.k);
+    this.cloth.setPositions(show, this.k, true);
   }
 
   /** Worker message of the live protocol (returns true if it was one). */

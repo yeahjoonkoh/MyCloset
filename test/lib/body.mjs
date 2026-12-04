@@ -43,6 +43,7 @@ export async function bodyLoader(root) {
       heads: Object.fromEntries(skel.names.map((nm, i) => [nm, hd[i]])),
       skinIndex: geo.attributes.skinIndex.array, skinWeight: geo.attributes.skinWeight.array,
       boneNames: mesh.skeleton.bones.map((x) => x.name), landmarks: B.landmarks, basePos: geo.attributes.position.array,
+      mesh, model, skel, // (bench SOFT=1: soft-tissue region weights)
     };
   }
   return { body, garment, bodies, est };
