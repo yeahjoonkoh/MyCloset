@@ -240,3 +240,30 @@ export function sample(g, x, y, z, grad) {
   grad[2] = (b1 - b0) * inv;
   return b0 + (b1 - b0) * tz;
 }
+
+/**
+ * Fill the grid with the convex hull of the rest vertices `verts` (indices into P): d = min(d, hull
+ * distance). The hull is the intersection of K half-spaces (support planes in K directions spread over
+ * the sphere). Used for the hand (collider.js): the gaps between the fingers and between thumb and
+ * palm become solid, so no part of it is thinner than the cloth's triangles.
+ */
+export function fillHull(g, P, verts, K = 256) {
+  if (verts.length < 4) return;
+  const N = new Float64Array(3 * K), H = new Float64Array(K).fill(-Infinity);
+  for (let k = 0; k < K; k++) { const y = 1 - (2 * k + 1) / K, r = Math.sqrt(1 - y * y), a = k * 2.399963229728653; N[3 * k] = r * Math.cos(a); N[3 * k + 1] = y; N[3 * k + 2] = r * Math.sin(a); }
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const v of verts) {
+    const x = P[3 * v], y = P[3 * v + 1], z = P[3 * v + 2];
+    lo[0] = Math.min(lo[0], x); lo[1] = Math.min(lo[1], y); lo[2] = Math.min(lo[2], z); hi[0] = Math.max(hi[0], x); hi[1] = Math.max(hi[1], y); hi[2] = Math.max(hi[2], z);
+    for (let k = 0; k < K; k++) { const s = N[3 * k] * x + N[3 * k + 1] * y + N[3 * k + 2] * z; if (s > H[k]) H[k] = s; }
+  }
+  const { h, nx, ny, nz, band, d } = g, ix = (q, v, n) => Math.max(0, Math.min(n - 1, Math.round((v - g.o[q]) / h)));
+  for (let k2 = ix(2, lo[2] - band, nz); k2 <= ix(2, hi[2] + band, nz); k2++) for (let j = ix(1, lo[1] - band, ny); j <= ix(1, hi[1] + band, ny); j++) for (let i = ix(0, lo[0] - band, nx); i <= ix(0, hi[0] + band, nx); i++) {
+    const c = k2 * nx * ny + j * nx + i;
+    if (Number.isNaN(d[c])) continue;
+    const x = g.o[0] + i * h, y = g.o[1] + j * h, z = g.o[2] + k2 * h;
+    let m = -Infinity;
+    for (let k = 0; k < K; k++) { const s = N[3 * k] * x + N[3 * k + 1] * y + N[3 * k + 2] * z - H[k]; if (s > m) { m = s; if (m >= d[c]) break; } }
+    if (m < d[c]) d[c] = m;
+  }
+}

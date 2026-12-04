@@ -1602,3 +1602,60 @@ at the hips of tee or hoodie.
 - Bench probes added: `CUFF=1` (sleeve end past the wrist, girths, bare forearm count), `NOFOLD=1`,
   `NOCOLLFOLD=1`.
 - A pinched cloth fold at the back of the hip in the tee run (cloth, not skin).
+
+## 25. Cuffs and speed, the actual causes (2026-12-04, later)
+
+User: "cuffs look fucking horrible, and animation is slow, find the actual reason. u can just make fingers
+and hand into one big collider".
+
+**Why the cuffs looked broken.** Not the hand collider alone. On a machine that cannot keep real time the
+forearm went through the wall of the long sleeve, and the sleeve hung empty beside the arm for good. Seen
+on the page through the normal buttons (section 24 blamed the QA handle: wrong). Three causes, all in how
+`LiveSim.pose` handles being behind:
+1. **False jumps.** `_jump` compared the translation columns of the bone matrices. For a bone that only
+   turns, that column changes by |rotation x the joint's rest position| (100+ cm from the origin), so a
+   fast arm swing counted as a teleport and the body was swept through a 15-frame blend. Now: how far each
+   collider bone's joint moved.
+2. **The far-behind blend.** More than 16 frames behind, the body was taken to the new pose through a
+   short blend: several times faster than it moved. Now: `maxCatchUp` frames at the normal step and the
+   cloth's time stays behind the body's (the page already slows the animation by the backlog,
+   `liveClient` rate). A blend only when `maxBehind` (2 s) behind.
+3. **Stretched frames** (up to 2 x 1/60 s) tripped the watchdog in the run at 50 ms per frame; the
+   re-dressed hoodie had the arm outside the sleeve. Removed.
+
+Bench, hoodie M, `RT=35` / `RT=50` (ms per simulated frame), walk -> run -> dance -> arm raise -> walk,
+bare forearm vertices of 139 (median): before 12 / 69 / 61 / 61 / 48 and 14 / 87 / 98 / 84 / 83; after
+14 / 10 / 17 / 10 / 13 and 7 / 12 / 12 / 9 / 9. Trips 0, resets 1 (the dressing).
+
+**The hand** (the user's idea). `COLLIDE.fingers: 'mitt'`: palm + thumb are one convex block on the hand
+bone, the four fingers one block that bends at the knuckles (Middle1) and the middle joints (Middle2):
+`boneRemap(..., { fingers: 'mitt' })`, `partSdf.fillHull` (convex hull as 256 support planes, min'ed into
+the forearm grid). 4 collider bones per arm, not 17, nothing thinner than the cloth's triangles. The live
+edge-midpoint samples are off (`LIVE.midpoints: false`; the rest drape keeps its own). The cuff stays
+5 cm past the wrist in every clip (it slid to 10-17 cm with finger bones + midpoints).
+
+**Speed.** Profile of the live simulation (hoodie, node): body contact 38 %, part discovery 16-22 %,
+self-collision 15 %, distance constraints 18 %; no single hot spot. Done:
+- part discovery: 17 -> 4 bones per arm (the mitt); posed bounding box per part; warm start from the
+  cluster of the last discovery;
+- self-collision: own cell + 13 cells ahead instead of 27;
+- body contact: a particle more than `FAR` (1.35 cm) from every tracked part skips tests for as long as
+  its own relative speed cannot bring it half-way to the skin (`LIVE.maxSkip` 3 at most).
+Old and new run side by side under the same load: hoodie 59.2 -> 45.1 ms (-24 %), tee 24.9 -> 21.3
+(-14 %). Page, quiet machine, hoodie: 22.8 -> 17 ms per frame (10 substeps). Quality numbers unchanged.
+
+**The machine.** During this session `fileproviderd` + `filecoordinationd` (iCloud) held ~2.4 of 8 cores:
+the project folder is in iCloud Drive, the disk is 96 % full, files are evicted and re-downloaded (27 were
+"dataless", reads timed out). Under that load the same code went from 17 to 32-45 ms per frame and the
+page played at a quarter of the speed. Work was moved to `~/Developer/casso-work` (a git worktree outside
+iCloud, `casso-local` in `.claude/launch.json`, port 5174).
+
+**Open.**
+- The hoodie is still at the edge of real time (17-19 ms per frame on the page). The remaining cost is the
+  body contact loop in JavaScript; the distance constraints are already WebAssembly.
+- While the cloth's time is behind, the page draws the body at its own delay (slewed slowly): body and
+  cloth can be out of step for a moment after a stall. Not measured.
+- More than 4 x slower than real time (70 ms per frame) the rate floor (0.25) cannot hold the backlog; the
+  2 s jump then applies.
+- Entry-side resolution (taking a deep particle back along its path) was tried and removed: no effect on
+  the fault above.

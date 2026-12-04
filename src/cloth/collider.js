@@ -12,14 +12,14 @@
 // matrix change over the substep (friction carries the cloth with the body).
 
 import { ClusterSet, boneRemap, xform } from './clusters.js';
-import { buildPartGrid, cidAt, vidAt, fieldAt, sample, NONE } from './partSdf.js';
+import { buildPartGrid, fillHull, cidAt, vidAt, fieldAt, sample, NONE } from './partSdf.js';
 
 export const COLLIDE = {
   cell: 0.5, band: 1.5, reach: 4, inner: 10, // grid (cm)
   partWeight: 0.3,  // a triangle belongs to a part if one of its vertices has >= this weight on it
   slots: 3,         // parts tracked per particle
   hops: 8,          // inverse-skinning iterations
-  fingers: true,    // finger bones collide as posed (false: carried rigidly by the hand bone, as before 2026-12-04)
+  fingers: 'mitt',  // the hand: 'mitt' = palm + thumb one solid block on the hand bone, the four fingers one block bending at the knuckles and middle joints (their convex hulls); true = every finger bone as posed (17 bones per arm: slow to search, and still thinner than the cloth's triangles); false = the open rest hand carried rigidly by the wrist
   medial: true,     // opposing parts: cloth on the interface for any wedge angle (false: only self-locking wedges)
   oppose: -0.2,     // two parts whose normals' dot is below this face each other (a crease)
   ownSide: false,   // true: between an arm and the torso a layer collides with its own part only (tried: deep in the other part, 3 cm push-outs when the pair stops opposing)
@@ -41,12 +41,14 @@ const ARMS = new Set([1, 2, 5, 6]); // upper arms, forearms (PARTS indices)
 const SAME_LIMB = { 1: 5, 5: 1, 2: 6, 6: 2 }; // upper arm <-> forearm of the same arm (the elbow crease)
 const ORDER_ALL = PARTS.map((_, k) => k);
 const ORDER = PARTS.map((_, p) => { const first = [p, ...(SAME_LIMB[p] !== undefined ? [SAME_LIMB[p]] : [])]; return [...first, ...ORDER_ALL.filter((k) => !first.includes(k))]; });
+export const FAR = 1.35; // cm (rest distance; the part grids know distances up to their 1.5 cm band)
 const NEXT = { Hips: 'Spine', Spine: 'Spine1', Spine1: 'Spine2', Spine2: 'Neck', Neck: 'Head', LeftShoulder: 'LeftArm', RightShoulder: 'RightArm',
   LeftArm: 'LeftForeArm', RightArm: 'RightForeArm', LeftForeArm: 'LeftHand', RightForeArm: 'RightHand', LeftUpLeg: 'LeftLeg', RightUpLeg: 'RightLeg' };
 
 const _r = new Float64Array(3), _q = new Float64Array(3), _g = new Float64Array(3);
 const _c = new Float64Array(8 * 8); // contacts of one particle (project)
 const _j = new Float64Array(6), _f = new Float64Array(3);
+const _pp = new Int8Array(8), _pc = new Int32Array(8); // a particle's slots at the last discovery
 
 export class Collider {
   /**
@@ -70,7 +72,7 @@ export class Collider {
     const partOf = new Int8Array(nb).fill(-1);
     PARTS.forEach((p, k) => p.bones.forEach((n) => { if (at.has(n)) partOf[at.get(n)] = k; }));
     for (let b = 0; b < nb; b++) partOf[b] = partOf[toHand[b]];
-    const partBones = PARTS.map((p, k) => names.map((n, b) => b).filter((b) => p.bones.includes(names[b]) || (C.fingers && toHand[b] !== b && partOf[b] === k && /Hand./.test(names[b]))));
+    const partBones = PARTS.map((p, k) => names.map((n, b) => b).filter((b) => p.bones.includes(names[b]) || (C.fingers && toHand[b] !== b && remap[b] === b && partOf[b] === k && /Hand./.test(names[b]))));
     const nextOf = (n) => { const f = /^(.*Hand[A-Za-z]+)([12])$/.exec(n); return f ? `${f[1]}${Number(f[2]) + 1}` : NEXT[n]; };
     // clusters and part weights per vertex
     this.clusters = new ClusterSet();
@@ -98,6 +100,16 @@ export class Collider {
       const grid = tris.length ? buildPartGrid(body.pos, body.nrm, tris, vclu, { ...C, reach, body: opt.sdf }) : null;
       return { name: p.name, reach, grid, bones: partBones[k], tris: tris.length / 3 };
     });
+    if (C.fingers === 'mitt') for (const side of ['Left', 'Right']) {
+      const hand = at.get(`${side}Hand`), g = hand === undefined ? null : this.parts[partOf[hand]]?.grid;
+      if (!g) continue;
+      for (const n of [`${side}Hand`, `${side}HandMiddle1`, `${side}HandMiddle2`]) {
+        const b = at.get(n), verts = [];
+        if (b === undefined) continue;
+        for (let v = 0; v < nv; v++) if (dom[v] === b) verts.push(v);
+        fillHull(g, body.pos, verts);
+      }
+    }
     // rest capsules per part bone (segment head -> next head, radius over its dominant vertices)
     this.cap = new Float64Array(7 * nb); // ax ay az bx by bz r (rest)
     for (const p of this.parts) for (const b of p.bones) {
@@ -130,6 +142,9 @@ export class Collider {
     this.slotP = new Int8Array(S * n).fill(-1);
     this.slotC = new Int32Array(S * n);
     this.dmin = new Float32Array(n).fill(9);
+    // far[i]: the last projection found every tracked part more than FAR cm away (rest distance); skipN[i]:
+    // projections the particle may skip (set by the simulation from its speed, cleared by discover)
+    this.far = new Uint8Array(n); this.skipN = new Uint8Array(n);
     // contact of the last projection (deepest part): normal, depth, surface velocity
     this.contact = new Uint8Array(n);
     this.cn = new Float64Array(3 * n);
@@ -185,11 +200,20 @@ export class Collider {
       xform(B, m, cap[o + 3], cap[o + 4], cap[o + 5], posed, o + 3);
       posed[o + 6] = cap[o + 6];
     }
+    // posed bounding box of every part (capsules + reach): a particle outside it has no bone of that part in reach
+    const box = (this.box ??= new Float64Array(6 * parts.length));
+    for (let k = 0; k < parts.length; k++) {
+      const q = 6 * k, rr = parts[k].reach ?? reach;
+      box[q] = box[q + 1] = box[q + 2] = Infinity; box[q + 3] = box[q + 4] = box[q + 5] = -Infinity;
+      for (const b of parts[k].bones) { const o = 7 * b, r = posed[o + 6] + rr;
+        for (let e = 0; e < 6; e += 3) for (let c = 0; c < 3; c++) { const v = posed[o + e + c]; if (v - r < box[q + c]) box[q + c] = v - r; if (v + r > box[q + 3 + c]) box[q + 3 + c] = v + r; } }
+    }
     const Mi = this.clusters.Mi;
     this.paired = 0;
+    this.skipN.fill(0);
     for (let i = 0; i < this.n; i++) {
       const s0 = S * i;
-      for (let s = 0; s < S; s++) this.slotP[s0 + s] = -1;
+      for (let s = 0; s < S; s++) { _pp[s] = this.slotP[s0 + s]; _pc[s] = this.slotC[s0 + s]; this.slotP[s0 + s] = -1; }
       if (w[i] === 0) continue;
       const px = x[3 * i], py = x[3 * i + 1], pz = x[3 * i + 2];
       let used = 0;
@@ -202,12 +226,18 @@ export class Collider {
         const k = order[q];
         const g = parts[k].grid;
         if (!g || (only >= 0 && k !== only)) continue;
+        const q6 = 6 * k;
+        if (px < box[q6] || py < box[q6 + 1] || pz < box[q6 + 2] || px > box[q6 + 3] || py > box[q6 + 4] || pz > box[q6 + 5]) continue;
         let bb = -1, bd = parts[k].reach ?? reach;
         for (const b of parts[k].bones) {
           const o = 7 * b, dd = segDist(px, py, pz, posed, o) - posed[o + 6];
           if (dd < bd) { bd = dd; bb = b; }
         }
         if (bb < 0) continue;
+        // warm start: the cluster this part had at the last discovery, if it still maps the point into its own cells
+        let warm = -1;
+        for (let s = 0; s < S; s++) if (_pp[s] === k) { xform(Mi, 12 * _pc[s], px, py, pz, _q); if (cidAt(g, _q[0], _q[1], _q[2]) === _pc[s]) warm = _pc[s]; break; }
+        if (warm >= 0) { this.slotP[s0 + used] = k; this.slotC[s0 + used] = warm; used++; continue; }
         // rigid inverse of the start bone, then inverse-skinning hops
         const m = 12 * bb, dx = px - B[m + 3], dy = py - B[m + 7], dz = pz - B[m + 11];
         _r[0] = B[m] * dx + B[m + 4] * dy + B[m + 8] * dz; _r[1] = B[m + 1] * dx + B[m + 5] * dy + B[m + 9] * dz; _r[2] = B[m + 2] * dx + B[m + 6] * dy + B[m + 10] * dz;
@@ -253,12 +283,14 @@ export class Collider {
   project(x, p, w, thick, mu, dt) {
     const { parts, slotP, slotC, contact, cn, cpen, cvs } = this, S = this.C.slots;
     const { M, Mi, Mp } = this.clusters;
-    const soft = this.soft, J = this.J, fold = this.fold, fb = this.foldBox;
+    const soft = this.soft, J = this.J, fold = this.fold, fb = this.foldBox, far = this.far, skipN = this.skipN;
     const lock = -Math.cos(2 * Math.atan(mu)); // normals' dot below this: self-locking wedge
     this.pinched = 0; this.gripped = 0;
     for (let i = 0; i < this.n; i++) {
       contact[i] = 0;
       if (w[i] === 0) { cpen[i] = 0; continue; }
+      if (skipN[i]) { skipN[i]--; cpen[i] = 0; continue; }
+      far[i] = 1;
       const ix = 3 * i;
       // contacts at the current position: normal (3), depth, surface displacement over the substep (3), part
       let nc = 0;
@@ -281,6 +313,7 @@ export class Collider {
         // self-contact corrective: that skin is drawn at rest + fold, so the point is tested at rest - fold
         if (fold && k === 0 && (!fb || (_r[0] > fb[0] && _r[1] > fb[1] && _r[2] > fb[2] && _r[0] < fb[3] && _r[1] < fb[4] && _r[2] < fb[5]))) { fieldAt(parts[k].grid, fold, _r[0], _r[1], _r[2], _f); _r[0] -= _f[0]; _r[1] -= _f[1]; _r[2] -= _f[2]; }
         const dr = sample(parts[k].grid, _r[0], _r[1], _r[2], _g);
+        if (!(dr >= FAR)) far[i] = 0;
         if (!(dr < 1.5 * thick + 0.3)) continue;
         const gl = Math.sqrt(_g[0] * _g[0] + _g[1] * _g[1] + _g[2] * _g[2]);
         if (!(gl > 1e-6)) continue;

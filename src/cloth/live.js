@@ -13,6 +13,7 @@
 
 import { solveDistances, syncWelded, bendForces } from './solver.js';
 import { edgeFields } from './fields.js';
+import { FAR } from './collider.js';
 import { ClusterSet, boneRemap, blend, invert34, xform, lerpPose, identityPose } from './clusters.js';
 import { makeSelfCollision } from './selfcollide.js';
 
@@ -20,7 +21,7 @@ export const LIVE = {
   fps: 60, substeps: 12, ladder: [12, 10], budgetMs: 9, // ladder floor 10: at 8 / 6 substeps long sleeves tore in fast arm motion (dance -> arm raise: x2.8 / x5.4); a slow machine drops time (maxCatchUp) instead
   selfEvery: 3,         // substeps between self-collision passes
   maxCatchUp: 8,        // frames simulated per pose message at most
-  maxStretch: 2,        // ... each up to this many x 1/fps long when further behind (longer substeps; 3 x is near the stability limit of the explicit bending)
+  maxBehind: 2,         // s the cloth's time may lag the body's before the pose is taken as a jump
   discoverEvery: 8,     // substeps between collider discoveries
   damping: 1.5,         // 1/s, relative to the body
   air: 0.15,            // 1/s, absolute
@@ -28,6 +29,8 @@ export const LIVE = {
   friction: 0.45, staticFriction: 0.45,
   bendScale: 0.5,       // bending compliance x this while moving: 12 single-pass substeps (the drape uses 20) left the
                         // fabric crinkly (paper-like 2 cm creases); jersey folds are rounder
+  maxSkip: 3,           // most body-contact tests in a row a particle clear of the body may skip (0 = test every substep)
+  midpoints: false,     // edge-midpoint collision samples on long sleeves (off: the collider's hand is solid blocks, COLLIDE.fingers 'mitt', nothing thin is left)
   midReach: 22,         // cm from the sleeve hem (on the pattern): edges nearer than this get a midpoint collision sample (the part of a long sleeve that can lie over the hand)
   thickness: 0.45,      // cm skin offset while moving (the rest drape uses 0.3): the 2 cm cloth triangles must clear a curved, skinned surface
   maxRelSpeed: 500,     // cm/s relative to the body
@@ -98,7 +101,7 @@ export class LiveSim {
     // through the fabric and slid on over the hand (2026-12-04, hoodie M: sleeve end 12 cm past the wrist).
     const pref = vk ? Int8Array.from({ length: n }, (_, i) => (vk[i] === 1 ? armPart(i) : 0)) : null;
     const mid = [], hemD = this.P.G ? edgeFields(this.P.G) : null; // (fields: [neckline, sleeve hem, body hem, seam] distance per vertex, cm)
-    if (pref && this.P.midpoints !== false) for (let e = 0; e < c.edges.length; e += 2) { const a = c.edges[e], b = c.edges[e + 1]; if (pref[a] >= 5 && pref[a] === pref[b] && c.w[a] + c.w[b] > 0 && (!hemD || Math.min(hemD[4 * a + 1], hemD[4 * b + 1]) < this.P.midReach)) mid.push(a, b); }
+    if (pref && this.P.midpoints) for (let e = 0; e < c.edges.length; e += 2) { const a = c.edges[e], b = c.edges[e + 1]; if (pref[a] >= 5 && pref[a] === pref[b] && c.w[a] + c.w[b] > 0 && (!hemD || Math.min(hemD[4 * a + 1], hemD[4 * b + 1]) < this.P.midReach)) mid.push(a, b); }
     const m = mid.length / 2, ne = n + m;
     this.mid = Int32Array.from(mid);
     if (m) { this.xe = new Float64Array(3 * ne); this.pe = new Float64Array(3 * ne); this.we = new Float64Array(ne); this.we.set(c.w.subarray(0, n)); this.we.fill(1, n); }
@@ -213,8 +216,8 @@ export class LiveSim {
     // were swept in 3, the shirt was flung up to the chest and stayed there).
     // - up to maxCatchUp frames: all of them, at the normal step (the simulation is about twice as
     //   fast as real time, so the backlog is gone within a few messages);
-    // - up to maxStretch x that: the same number of frames, each longer (real time kept);
-    // - further behind: the body is taken to the new pose through the short blend used for seeks.
+    // - further behind: maxCatchUp frames per message, the cloth's time stays behind (see below);
+    // - seconds behind (maxBehind): the body is taken to the new pose through the short blend used for seeks.
     // A machine that cannot keep up at all is handled on the page: the animation itself runs
     // slower (liveClient.js rate), so this stays the exception.
     const elapsed = T - this.T;
@@ -222,13 +225,19 @@ export class LiveSim {
     const t0 = now();
     if (elapsed <= P.maxCatchUp * dtF + 1e-9) {
       while (this.T + dtF <= T + 1e-9) { this._frame(dtF); steps++; }
-    } else if (elapsed <= P.maxCatchUp * P.maxStretch * dtF) {
-      const len = elapsed / P.maxCatchUp;
-      for (let k = 0; k < P.maxCatchUp; k++) { this._frame(len); steps++; }
-      this.T = T;
+    } else if (elapsed <= P.maxBehind) {
+      // Further behind: as many frames as one message may take, at the normal step, and the cloth's
+      // (Longer frames instead, up to 2 x, were also used until 2026-12-04: at 50 ms per frame they tripped
+      // the watchdog in the run, and the re-dressed hoodie had the arm outside the sleeve.)
+      // time stays behind the body's. The page plays the animation slower until the backlog is gone
+      // (liveClient.js rate). Until 2026-12-04 the body was swept to the new pose through a short
+      // blend here: several times faster than it really moved. On a loaded machine (35-50 ms per
+      // frame) that put the forearm through the wall of a long sleeve, which then hung empty beside
+      // the arm for good.
+      for (let k = 0; k < P.maxCatchUp; k++) { this._frame(dtF); steps++; }
     } else {
       this.resets++;
-      this._blend(B, Math.min(2 * P.blendFrames, Math.max(P.blendFrames, Math.ceil(elapsed / dtF)))); // from the last simulated pose, in about the time that passed
+      this._blend(B, 2 * P.blendFrames); // seconds behind (the tab was away): a jump, from the last simulated pose
       this.TA = this.TB = this.T = T;
       this._hist(T, B, true);
       return 0;
@@ -269,7 +278,15 @@ export class LiveSim {
   _jump(B, dt) {
     if (!this.started) return false;
     let m = 0;
-    for (let b = 0; b < this.nb; b++) { const o = 12 * b + 3; m = Math.max(m, Math.abs(B[o] - this.PB[o]), Math.abs(B[o + 4] - this.PB[o + 4]), Math.abs(B[o + 8] - this.PB[o + 8])); }
+    // how far each collider bone's joint moved. (Until 2026-12-04 this compared the matrices' translation
+    // columns: for a bone that only turns, that column changes by |rotation x the joint's rest position|,
+    // 100+ cm from the origin, so an ordinary fast arm swing counted as a jump and the body was swept
+    // through a 15-frame blend: the forearm went through the sleeve.)
+    const cap = this.coll.cap, A = this.PB;
+    for (const part of this.coll.parts) for (const b of part.bones) {
+      const o = 12 * b, x = cap[7 * b], y = cap[7 * b + 1], z = cap[7 * b + 2];
+      for (let r = 0; r < 12; r += 4) m = Math.max(m, Math.abs((B[o + r] - A[o + r]) * x + (B[o + r + 1] - A[o + r + 1]) * y + (B[o + r + 2] - A[o + r + 2]) * z + B[o + r + 3] - A[o + r + 3]));
+    }
     return m > this.P.teleportCm + this.P.jumpSpeed * Math.max(0, dt);
   }
 
@@ -377,6 +394,7 @@ export class LiveSim {
       x.set(xe.subarray(0, 3 * n));
     } else this.coll.project(x, p, w, P.thickness, P.staticFriction, dt);
     const vmax = P.maxRelSpeed;
+    const far = this.coll.far, skipN = this.coll.skipN, skipCm = 0.5 * (FAR - P.thickness);
     let rel = 0, relSum = 0;
     for (let i = 0; i < n; i++) {
       if (w[i] === 0) continue;
@@ -384,6 +402,7 @@ export class LiveSim {
       v[ix] = (x[ix] - p[ix]) / dt; v[ix + 1] = (x[ix + 1] - p[ix + 1]) / dt; v[ix + 2] = (x[ix + 2] - p[ix + 2]) / dt;
       const rx = v[ix] - vs[ix], ry = v[ix + 1] - vs[ix + 1], rz = v[ix + 2] - vs[ix + 2], r2 = rx * rx + ry * ry + rz * rz;
       if (r2 > rel) rel = r2;
+      if (far[i]) skipN[i] = Math.min(P.maxSkip, (skipCm / (Math.sqrt(r2) * dt + 1e-9)) | 0); // clear of the body: no contact test until it could have come half-way to the skin
       relSum += Math.sqrt(r2);
       if (r2 > vmax * vmax) { const f = vmax / Math.sqrt(r2); v[ix] = vs[ix] + rx * f; v[ix + 1] = vs[ix + 1] + ry * f; v[ix + 2] = vs[ix + 2] + rz * f; }
     }

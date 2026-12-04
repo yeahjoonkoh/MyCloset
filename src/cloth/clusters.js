@@ -84,7 +84,10 @@ export function boneRemap(names, extra = {}, { fingers = false } = {}) {
   return Int32Array.from(names, (n, i) => {
     let t = n;
     const hand = /^(Left|Right)Hand./.exec(n);
-    if (hand && !fingers) t = `${hand[1]}Hand`; // fingers: true keeps the finger bones (collider.js: the hand as it is posed)
+    // fingers: true keeps the finger bones; 'mitt' (collider.js): the thumb rides with the hand, the four
+    // fingers are one block that bends at the knuckles (Middle1) and at the middle joints (Middle2)
+    if (hand && fingers === 'mitt') { const f = /^(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)(\d)$/.exec(n); t = !f || f[2] === 'Thumb' ? `${hand[1]}Hand` : `${f[1]}HandMiddle${f[3] === '1' ? 1 : 2}`; }
+    else if (hand && !fingers) t = `${hand[1]}Hand`;
     else if (/^(Left|Right)(Foot|ToeBase)$/.test(n)) t = `${n.startsWith('Left') ? 'Left' : 'Right'}Leg`;
     if (extra[t]) t = extra[t];
     return at.get(t) ?? i;

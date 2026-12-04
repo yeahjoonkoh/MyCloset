@@ -28,9 +28,12 @@ export function makeSelfCollision(c, G, opt = {}) {
     for (let i = 0; i < n; i++) {
       if (w[i] === 0) continue;
       const ci = Math.floor(x[3 * i] * inv), cj = Math.floor(x[3 * i + 1] * inv), ck = Math.floor(x[3 * i + 2] * inv);
+      // own cell (j > i) + the 13 cells "ahead" (a pair in two different cells is met once, from the cell behind)
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let e = -1; e <= 1; e++) {
+        const fwd = a > 0 || (a === 0 && (b > 0 || (b === 0 && e > 0))), own = a === 0 && b === 0 && e === 0;
+        if (!fwd && !own) continue;
         for (let j = head[hash(ci + a, cj + b, ck + e)]; j >= 0; j = next[j]) {
-          if (j <= i) continue;
+          if (own ? j <= i : j === i) continue;
           const dx = x[3 * j] - x[3 * i], dy = x[3 * j + 1] - x[3 * i + 1], dz = x[3 * j + 2] - x[3 * i + 2];
           const l2 = dx * dx + dy * dy + dz * dz;
           if (l2 >= d2 || l2 < 1e-12) continue;
