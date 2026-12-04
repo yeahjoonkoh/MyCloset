@@ -12,6 +12,7 @@
 // catch-up, sleep when settled on a still pose, watchdog with reset and fall back.
 
 import { solveDistances, syncWelded, bendForces } from './solver.js';
+import { edgeFields } from './fields.js';
 import { ClusterSet, boneRemap, blend, invert34, xform, lerpPose, identityPose } from './clusters.js';
 import { makeSelfCollision } from './selfcollide.js';
 
@@ -27,6 +28,7 @@ export const LIVE = {
   friction: 0.45, staticFriction: 0.45,
   bendScale: 0.5,       // bending compliance x this while moving: 12 single-pass substeps (the drape uses 20) left the
                         // fabric crinkly (paper-like 2 cm creases); jersey folds are rounder
+  midReach: 22,         // cm from the sleeve hem (on the pattern): edges nearer than this get a midpoint collision sample (the part of a long sleeve that can lie over the hand)
   thickness: 0.45,      // cm skin offset while moving (the rest drape uses 0.3): the 2 cm cloth triangles must clear a curved, skinned surface
   maxRelSpeed: 500,     // cm/s relative to the body
   teleportCm: 15,       // a bone moving more than this + jumpSpeed x the elapsed time between two poses = jump
@@ -89,8 +91,19 @@ export class LiveSim {
         return 0;
       });
     }
-    collider.attach(n, vk ? Int8Array.from({ length: n }, (_, i) => (vk[i] === 1 ? armPart(i) : 0)) : null,
-      vk ? Int8Array.from({ length: n }, (_, i) => (vk[i] === 2 ? 0 : -1)) : null, junction);
+    // Edge-midpoint samples on the forearm part of a long sleeve: the collider tests them like
+    // particles (indices n .. n + m) and their push-out goes to the edge's two particles. The thumb,
+    // the fingers and the edge of the hand are thinner than the cloth's 2 cm triangles: they passed
+    // between particles that were all outside them, and the cuff closed round the palm with the thumb
+    // through the fabric and slid on over the hand (2026-12-04, hoodie M: sleeve end 12 cm past the wrist).
+    const pref = vk ? Int8Array.from({ length: n }, (_, i) => (vk[i] === 1 ? armPart(i) : 0)) : null;
+    const mid = [], hemD = this.P.G ? edgeFields(this.P.G) : null; // (fields: [neckline, sleeve hem, body hem, seam] distance per vertex, cm)
+    if (pref && this.P.midpoints !== false) for (let e = 0; e < c.edges.length; e += 2) { const a = c.edges[e], b = c.edges[e + 1]; if (pref[a] >= 5 && pref[a] === pref[b] && c.w[a] + c.w[b] > 0 && (!hemD || Math.min(hemD[4 * a + 1], hemD[4 * b + 1]) < this.P.midReach)) mid.push(a, b); }
+    const m = mid.length / 2, ne = n + m;
+    this.mid = Int32Array.from(mid);
+    if (m) { this.xe = new Float64Array(3 * ne); this.pe = new Float64Array(3 * ne); this.we = new Float64Array(ne); this.we.set(c.w.subarray(0, n)); this.we.fill(1, n); }
+    const ext = (A, f) => { if (!A || !m) return A; const o = new A.constructor(ne); o.set(A); for (let j = 0; j < m; j++) o[n + j] = f(mid[2 * j]); return o; };
+    collider.attach(ne, ext(pref, (a) => pref[a]), ext(vk ? Int8Array.from({ length: n }, (_, i) => (vk[i] === 2 ? 0 : -1)) : null, () => -1), ext(junction, () => 0));
     this.u0 = Float32Array.from(this.P.u0 ?? c.x); // the settled drape = local shape at the rest pose
     this.car = new ClusterSet();
     const remap = boneRemap(names, LEGS);
@@ -158,7 +171,7 @@ export class LiveSim {
     c.p.set(c.x); c.v.fill(0);
     this.car.update(this.Pc, true);
     this.coll.setPose(this.Pc, true);
-    this.coll.discover(c.x, c.w);
+    this._discover();
     this._blend(B, frames);
   }
 
@@ -260,19 +273,57 @@ export class LiveSim {
     return m > this.P.teleportCm + this.P.jumpSpeed * Math.max(0, dt);
   }
 
+  /**
+   * The body's self-contact corrective for the pose the collider is in (the end of the last frame),
+   * handed to the collision: the belly pushed off a raised thigh is where the cloth must lie (fold.js,
+   * collider.js setFold). Only the thigh pairs: in the armpit the two skins are moved INTO the body and
+   * the cloth is already held on their interface.
+   */
+  _fold() {
+    const F = this.P.fold;
+    if (!F || !this.coll.B) return;
+    if (!this.foldD) {
+      const only = F.q.only, legs = [];
+      for (let s = 0; s < F.idx.length; s++) if (only[s] >= 3) legs.push(s);
+      this.foldLegs = Int32Array.from(legs);
+      this.foldOut = new Float32Array(3 * F.idx.length);
+      this.foldA = new Float32Array(3 * legs.length); this.foldB = new Float32Array(3 * legs.length); // last frame's, this frame's
+      this.foldD = new Float32Array(F.bodyPos.length);
+      // rest-space bounds of that skin (+ 3 cm): the field is only looked up there (torso part)
+      const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], bp = F.bodyPos;
+      for (const s of legs) for (let q = 0; q < 3; q++) { const v = bp[3 * F.idx[s] + q]; box[q] = Math.min(box[q], v - 3); box[3 + q] = Math.max(box[3 + q], v + 3); }
+      this.coll.setFold(this.foldD, box);
+    }
+    this.foldA.set(this.foldB);
+    F.compute(this.coll.B, this.foldOut);
+    const L = this.foldLegs;
+    for (let q = 0; q < L.length; q++) { const o = 3 * L[q]; this.foldB[3 * q] = this.foldOut[o]; this.foldB[3 * q + 1] = this.foldOut[o + 1]; this.foldB[3 * q + 2] = this.foldOut[o + 2]; }
+  }
+
+  /** The corrective at fraction u of the frame: it moves with the skin, not in one jump per frame. */
+  _foldAt(u) {
+    const L = this.foldLegs, idx = this.P.fold.idx, A = this.foldA, B = this.foldB, d = this.foldD;
+    for (let q = 0; q < L.length; q++) {
+      const o = 3 * idx[L[q]], e = 3 * q;
+      d[o] = A[e] + u * (B[e] - A[e]); d[o + 1] = A[e + 1] + u * (B[e + 1] - A[e + 1]); d[o + 2] = A[e + 2] + u * (B[e + 2] - A[e + 2]);
+    }
+  }
+
   _still() { for (let i = 0; i < this.PA.length; i++) if (Math.abs(this.PA[i] - this.PB[i]) > 1e-5) return false; return true; }
 
   _frame(dtF) {
     const S = this.substeps, dt = dtF / S, P = this.P;
+    this._fold();
     for (let s = 0; s < S; s++) {
       const t = this.T + ((s + 1) / S) * dtF;
       if (this.blending || this.H.length < 2) {
         const a = this.TB > this.TA ? Math.min(1, Math.max(0, (t - this.TA) / (this.TB - this.TA))) : 1;
         lerpPose(this.PA, this.PB, a, this.Pc);
       } else { this.Jp.set(this.Jc); this._poseAt(t); this.coll.setJiggle(this.Jc, this.Jp); }
+      if (this.foldD) this._foldAt((s + 1) / S);
       this.coll.setPose(this.Pc);
       this.car.update(this.Pc);
-      if (s % P.discoverEvery === 0) this.coll.discover(this.c.x, this.c.w);
+      if (s % P.discoverEvery === 0) this._discover();
       this._substep(dt);
     }
     this.T += dtF;
@@ -307,7 +358,24 @@ export class LiveSim {
     solveDistances(x, w, c.bends, c.bendRest, 0, this.bendComp, dt2);
     solveDistances(x, w, c.seamBends, c.seamBendRest, c.P.seamBend * P.bendScale, null, dt2);
     c.selfPrev = p; this.self(c);
-    this.coll.project(x, p, w, P.thickness, P.staticFriction, dt);
+    if (this.mid.length) {
+      const xe = this.xe, E = this.mid, m = E.length / 2, ct = this.coll.contact;
+      this._ext(x, xe); this._ext(p, this.pe);
+      this.coll.project(xe, this.pe, this.we, P.thickness, P.staticFriction, dt);
+      for (let j = 0; j < m; j++) { // a midpoint's push-out, less what its two particles' own push-outs already gave it
+        if (!ct[n + j]) continue;
+        const a = 3 * E[2 * j], b = 3 * E[2 * j + 1], o = 3 * (n + j), wa = w[E[2 * j]], wb = w[E[2 * j + 1]];
+        const mx = 0.5 * (x[a] + x[b]), my = 0.5 * (x[a + 1] + x[b + 1]), mz = 0.5 * (x[a + 2] + x[b + 2]);
+        const dx = xe[o] - mx, dy = xe[o + 1] - my, dz = xe[o + 2] - mz, dl = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (dl < 1e-9) continue;
+        const ex = 0.5 * (xe[a] + xe[b]) - mx, ey = 0.5 * (xe[a + 1] + xe[b + 1]) - my, ez = 0.5 * (xe[a + 2] + xe[b + 2]) - mz;
+        const r = dl - (ex * dx + ey * dy + ez * dz) / dl;
+        if (r <= 0) continue;
+        const ka = (2 * wa / (wa + wb)) * r / dl, kb = (2 * wb / (wa + wb)) * r / dl;
+        xe[a] += ka * dx; xe[a + 1] += ka * dy; xe[a + 2] += ka * dz; xe[b] += kb * dx; xe[b + 1] += kb * dy; xe[b + 2] += kb * dz;
+      }
+      x.set(xe.subarray(0, 3 * n));
+    } else this.coll.project(x, p, w, P.thickness, P.staticFriction, dt);
     const vmax = P.maxRelSpeed;
     let rel = 0, relSum = 0;
     for (let i = 0; i < n; i++) {
@@ -323,10 +391,22 @@ export class LiveSim {
     this.coll.friction(v, dt, P.friction);
   }
 
+  /** Positions + edge midpoints (the collider's samples). */
+  _ext(x, xe) {
+    const n = this.n, E = this.mid;
+    xe.set(x.subarray(0, 3 * n));
+    for (let j = 0, o = 3 * n; j < E.length; j += 2, o += 3) { const a = 3 * E[j], b = 3 * E[j + 1]; xe[o] = 0.5 * (x[a] + x[b]); xe[o + 1] = 0.5 * (x[a + 1] + x[b + 1]); xe[o + 2] = 0.5 * (x[a + 2] + x[b + 2]); }
+    return xe;
+  }
+
+  _discover() {
+    if (this.mid.length) this.coll.discover(this._ext(this.c.x, this.xe), this.we); else this.coll.discover(this.c.x, this.c.w);
+  }
+
   /** Stats, sleep and the watchdog (after every frame). */
   _watch(dtF) {
     const { c, st, P } = this, wd = P.wd, x = c.x;
-    const m = this.coll.measure(x, c.w);
+    const m = this.coll.measure(x, c.w, this.n);
     let deep = 0, bad = false;
     const dm = this.coll.dmin;
     for (let i = 0; i < this.n; i++) if (dm[i] < -wd.deepCm) deep++;

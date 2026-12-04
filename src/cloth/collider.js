@@ -12,13 +12,14 @@
 // matrix change over the substep (friction carries the cloth with the body).
 
 import { ClusterSet, boneRemap, xform } from './clusters.js';
-import { buildPartGrid, cidAt, vidAt, sample, NONE } from './partSdf.js';
+import { buildPartGrid, cidAt, vidAt, fieldAt, sample, NONE } from './partSdf.js';
 
 export const COLLIDE = {
   cell: 0.5, band: 1.5, reach: 4, inner: 10, // grid (cm)
   partWeight: 0.3,  // a triangle belongs to a part if one of its vertices has >= this weight on it
   slots: 3,         // parts tracked per particle
   hops: 8,          // inverse-skinning iterations
+  fingers: true,    // finger bones collide as posed (false: carried rigidly by the hand bone, as before 2026-12-04)
   medial: true,     // opposing parts: cloth on the interface for any wedge angle (false: only self-locking wedges)
   oppose: -0.2,     // two parts whose normals' dot is below this face each other (a crease)
   ownSide: false,   // true: between an arm and the torso a layer collides with its own part only (tried: deep in the other part, 3 cm push-outs when the pair stops opposing)
@@ -45,7 +46,7 @@ const NEXT = { Hips: 'Spine', Spine: 'Spine1', Spine1: 'Spine2', Spine2: 'Neck',
 
 const _r = new Float64Array(3), _q = new Float64Array(3), _g = new Float64Array(3);
 const _c = new Float64Array(8 * 8); // contacts of one particle (project)
-const _j = new Float64Array(6);
+const _j = new Float64Array(6), _f = new Float64Array(3);
 
 export class Collider {
   /**
@@ -59,11 +60,18 @@ export class Collider {
     this.C = C;
     const t0 = now();
     const nv = body.pos.length / 3, nb = names.length;
-    const remap = boneRemap(names);
+    // The fingers are real bones (C.fingers): with all of them taken as the hand bone, the collider's
+    // hand was the open hand of the rest pose carried rigidly by the wrist, while the drawn fingers and
+    // thumb curl and swing by centimetres. A long sleeve's cuff lies over the hand, and the thumb and
+    // knuckles came through it (2026-12-04, hoodie M: 780 hand vertices outside the sleeve per frame
+    // in the run). They belong to the forearm part of their side.
+    const remap = boneRemap(names, {}, { fingers: C.fingers }), toHand = boneRemap(names);
     const at = new Map(names.map((n, i) => [n, i]));
     const partOf = new Int8Array(nb).fill(-1);
     PARTS.forEach((p, k) => p.bones.forEach((n) => { if (at.has(n)) partOf[at.get(n)] = k; }));
-    for (let b = 0; b < nb; b++) partOf[b] = partOf[remap[b]];
+    for (let b = 0; b < nb; b++) partOf[b] = partOf[toHand[b]];
+    const partBones = PARTS.map((p, k) => names.map((n, b) => b).filter((b) => p.bones.includes(names[b]) || (C.fingers && toHand[b] !== b && partOf[b] === k && /Hand./.test(names[b]))));
+    const nextOf = (n) => { const f = /^(.*Hand[A-Za-z]+)([12])$/.exec(n); return f ? `${f[1]}${Number(f[2]) + 1}` : NEXT[n]; };
     // clusters and part weights per vertex
     this.clusters = new ClusterSet();
     const vclu = new Uint16Array(nv), pw = new Float32Array(PARTS.length * nv), dom = new Int16Array(nv).fill(-1);
@@ -88,13 +96,13 @@ export class Collider {
       }
       const reach = p.reach ?? C.reach;
       const grid = tris.length ? buildPartGrid(body.pos, body.nrm, tris, vclu, { ...C, reach, body: opt.sdf }) : null;
-      return { name: p.name, reach, grid, bones: p.bones.map((n) => at.get(n)).filter((b) => b !== undefined), tris: tris.length / 3 };
+      return { name: p.name, reach, grid, bones: partBones[k], tris: tris.length / 3 };
     });
     // rest capsules per part bone (segment head -> next head, radius over its dominant vertices)
     this.cap = new Float64Array(7 * nb); // ax ay az bx by bz r (rest)
     for (const p of this.parts) for (const b of p.bones) {
       const a = [heads[3 * b], heads[3 * b + 1], heads[3 * b + 2]];
-      const nn = NEXT[names[b]] && at.get(NEXT[names[b]]);
+      const nn = nextOf(names[b]) && at.get(nextOf(names[b]));
       let e = nn !== undefined ? [heads[3 * nn], heads[3 * nn + 1], heads[3 * nn + 2]] : null;
       let far = null, fd = 0;
       for (let v = 0; v < nv; v++) if (dom[v] === b) { const dd = (body.pos[3 * v] - a[0]) ** 2 + (body.pos[3 * v + 1] - a[1]) ** 2 + (body.pos[3 * v + 2] - a[2]) ** 2; if (dd > fd) { fd = dd; far = v; } }
@@ -147,6 +155,14 @@ export class Collider {
    * belly came through cloth that had moved since.
    */
   setSoft(weights) { this.soft = weights; }
+  /**
+   * The body's self-contact corrective (fold.js): rest-space displacement of the drawn skin, 3 per
+   * body vertex (cm), or null. The lower belly / groin is pushed off a raised thigh by up to several
+   * cm and was drawn there, while the cloth collided with the uncorrected torso: the hips came
+   * through the shirt (2026-12-04: 12 body vertices per frame in the walk and the run, 0 - 2 without
+   * the corrective). The contact is tested against the displaced skin.
+   */
+  setFold(d, box = null) { this.fold = d; this.foldBox = box; } // box: [x0, y0, z0, x1, y1, z1] rest-space bounds of the displaced skin (torso part)
   setJiggle(J, Jp) { this.J = J; this.Jp = Jp; }
 
   /** Soft-tissue offset (cm) of body vertex v for slot offsets J into out[o..o+2]. */
@@ -237,7 +253,7 @@ export class Collider {
   project(x, p, w, thick, mu, dt) {
     const { parts, slotP, slotC, contact, cn, cpen, cvs } = this, S = this.C.slots;
     const { M, Mi, Mp } = this.clusters;
-    const soft = this.soft, J = this.J;
+    const soft = this.soft, J = this.J, fold = this.fold, fb = this.foldBox;
     const lock = -Math.cos(2 * Math.atan(mu)); // normals' dot below this: self-locking wedge
     this.pinched = 0; this.gripped = 0;
     for (let i = 0; i < this.n; i++) {
@@ -262,6 +278,8 @@ export class Collider {
             if (jx || jy || jz) xform(Mi, o, x[ix] - jx, x[ix + 1] - jy, x[ix + 2] - jz, _r);
           }
         }
+        // self-contact corrective: that skin is drawn at rest + fold, so the point is tested at rest - fold
+        if (fold && k === 0 && (!fb || (_r[0] > fb[0] && _r[1] > fb[1] && _r[2] > fb[2] && _r[0] < fb[3] && _r[1] < fb[4] && _r[2] < fb[5]))) { fieldAt(parts[k].grid, fold, _r[0], _r[1], _r[2], _f); _r[0] -= _f[0]; _r[1] -= _f[1]; _r[2] -= _f[2]; }
         const dr = sample(parts[k].grid, _r[0], _r[1], _r[2], _g);
         if (!(dr < 1.5 * thick + 0.3)) continue;
         const gl = Math.sqrt(_g[0] * _g[0] + _g[1] * _g[1] + _g[2] * _g[2]);
@@ -365,8 +383,8 @@ export class Collider {
 
   /** Contact velocities (after the velocity update): no restitution, Coulomb friction relative to the surface. */
   friction(v, dt, mu) {
-    const { contact, cn, cpen, cvs } = this;
-    for (let i = 0; i < this.n; i++) {
+    const { contact, cn, cpen, cvs } = this, n = Math.min(this.n, v.length / 3); // (edge-midpoint samples beyond the particles have no velocity of their own)
+    for (let i = 0; i < n; i++) {
       if (!contact[i]) continue;
       const ix = 3 * i, nx = cn[ix], ny = cn[ix + 1], nz = cn[ix + 2];
       let rx = v[ix] - cvs[ix], ry = v[ix + 1] - cvs[ix + 1], rz = v[ix + 2] - cvs[ix + 2];
@@ -403,10 +421,10 @@ export class Collider {
   }
 
   /** Signed distance of every particle to the skin (min over its parts; 9 = nothing near) -> dmin. */
-  measure(x, w) {
+  measure(x, w, n = this.n) {
     const { parts, slotP, slotC, dmin } = this, S = this.C.slots, Mi = this.clusters.Mi;
     let worst = 9, inside = 0;
-    for (let i = 0; i < this.n; i++) {
+    for (let i = 0; i < n; i++) {
       let dm = 9;
       if (w[i] !== 0) for (let s = 0; s < S; s++) {
         const k = slotP[S * i + s];

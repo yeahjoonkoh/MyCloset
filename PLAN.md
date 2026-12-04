@@ -1553,3 +1553,52 @@ disk is 98 % full and iCloud offloaded the project files again and again mid-run
 - **Open.** The armpit-crease vertices (rest x +-15, y 114 - 120) show with or without soft motion (the rig, not
   the springs). Bust 24 cm in the benchmark still 21 against 8 without motion (not re-run after cause 2). The
   springs are one rigid lump per region, with a fixed frequency whatever the mass.
+
+## 24. Hips and hands inside the clothes (2026-12-04)
+
+User: "the hips still show through the clothes, and the cuffs go through the hands."
+
+**Hips. Cause:** the belly / groin-over-thigh self-contact corrective (`cloth/fold.js`, regions 3 / 4)
+moves the drawn skin, but the cloth collided with the uncorrected torso. **Fix:** the live simulation
+runs the same `SkinFold` in the worker and the collider subtracts its displacement in rest space
+(`Collider.setFold`, torso part only, inside the corrective's bounding box; `partSdf.fieldAt` blends the
+per-vertex field trilinearly; `live._fold / _foldAt` ramp it over the substeps of a frame, a per-frame
+jump raised cloth speeds). Tee M, hip vertices outside the cloth per frame: walk 12.3 -> 1.3, run
+12.7 -> 3.0. Cost 12.4 -> 12.9 ms per frame.
+
+**Hands. Cause:** collision was tested at cloth particles only. Thumb, fingers and the edge of the hand
+are thinner than the 2 cm triangles: they passed between particles that were all outside them. The
+cuff (17.5 cm, hand girth with thumb 22-26 cm) closed round the palm with the thumb through the fabric
+and slid on over the hand: sleeve end 9 cm past the wrist in the rest drape, 12-17 cm in motion.
+**Fix:** edge midpoints collide too. Rest drape: every edge (`solver.collide`). Live: edges of the
+forearm part of a long sleeve within `LIVE.midReach` (22 cm) of the sleeve hem are extra collider
+samples (indices n .. n + m), their push-out goes to the edge's two particles (`live.js`). Also the
+finger bones are real collider bones now (`COLLIDE.fingers`, `boneRemap(..., { fingers: true })`): the
+hand was the open rest hand carried rigidly by the wrist while the drawn fingers curl.
+
+Hoodie M (female 163 / 68), hand + forearm vertices outside the sleeve per frame:
+
+| clip | before | fingers only | fingers + midpoints | midpoints only |
+|---|---|---|---|---|
+| walk | 57 | 145 | 12 | 43 |
+| run | 782 | 631 | 72 | 56 |
+| arm raise | 975 | 710 | 7 | 85 |
+| dance | - | 182 | 27 | 114 |
+
+Rest drape: sleeve end 9.0 -> 4.2 cm past the wrist (the cuff stops at the base of the thumb). Cost
+23.0 -> 26.1 ms per frame (hoodie; the tee has no midpoint samples: unchanged). Tests: 8 suites pass,
+build passes. Page (Run / Walk / Dance buttons from a fresh drape): hands come out of the cuffs, no skin
+at the hips of tee or hoodie.
+
+**Open / known:**
+- The sleeve of this hoodie M is ~12-16 cm longer than this body's arm. After a dance the cuff can end
+  up over the whole hand; that is the sleeve length, not a collision fault. The fit readout says "Cuffs:
+  regular" and does not report sleeve length at all: it should.
+- The benchmark (1 s cross-fade from the rest pose into a clip) lets the cuff slide further (run: 17 cm
+  past the wrist) than the page does. Not explained.
+- QA handle `anim.select()` re-drapes in mid-motion and left both forearms outside the sleeves. The UI
+  buttons do not. A re-drape while a clip plays (size change during Run) may reach the same state: not
+  checked.
+- Bench probes added: `CUFF=1` (sleeve end past the wrist, girths, bare forearm count), `NOFOLD=1`,
+  `NOCOLLFOLD=1`.
+- A pinched cloth fold at the back of the hip in the tee run (cloth, not skin).

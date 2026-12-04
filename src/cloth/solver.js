@@ -269,6 +269,21 @@ function collide(c, sdf, posMu) {
       if (tl > 1e-12) { const k = Math.min(1, (posMu * pen) / tl); x[ix] -= k * tx; x[ix + 1] -= k * ty; x[ix + 2] -= k * tz; }
     }
   }
+  // edge midpoints: a body part thinner than the cloth's 2 cm triangles (thumb, fingers, the edge of
+  // the hand) passes between two particles that are both outside it. A cuff under tension then
+  // closes around the palm with the thumb through the fabric and slides on over the hand.
+  const E = c.edges;
+  for (let e = 0; e < E.length; e += 2) {
+    const a = 3 * E[e], b = 3 * E[e + 1], wa = w[E[e]], wb = w[E[e + 1]];
+    if (wa + wb === 0) continue;
+    const mx = 0.5 * (x[a] + x[b]), my = 0.5 * (x[a + 1] + x[b + 1]), mz = 0.5 * (x[a + 2] + x[b + 2]);
+    const d = sdfAt(sdf, mx, my, mz);
+    if (d >= r0) continue;
+    sdfNormal(sdf, mx, my, mz, _n);
+    const pen = r0 - d, ka = 2 * wa / (wa + wb) * pen, kb = 2 * wb / (wa + wb) * pen;
+    x[a] += ka * _n[0]; x[a + 1] += ka * _n[1]; x[a + 2] += ka * _n[2];
+    x[b] += kb * _n[0]; x[b + 1] += kb * _n[1]; x[b + 2] += kb * _n[2];
+  }
 }
 
 /**

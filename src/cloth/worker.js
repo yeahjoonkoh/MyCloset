@@ -21,6 +21,7 @@ import { DrapeJob } from './job.js';
 import { Collider } from './collider.js';
 import { LiveSim } from './live.js';
 import { LiveFit } from './liveFit.js';
+import { SkinFold } from './fold.js';
 import { freeEdgeDist } from './fields.js';
 import { loadClothWasm, homeCloth } from './wasm.js';
 import clothWasmUrl from '../../wasm/cloth.wasm?url';
@@ -83,7 +84,7 @@ function liveStart(m) {
   if (m.soft) coll.setSoft({ w: m.soft.w, arm: m.soft.arm, x: Float32Array.from({ length: body.pos.length / 3 }, (_, v) => body.pos[3 * v]) });
   const F = job.mesh.fields, hem = [];
   for (let i = 0; i < job.D.cloth.n; i++) if (F[4 * i + 2] < 1 && job.D.cloth.rep[i] === i) hem.push(i);
-  const sim = new LiveSim(job, coll, { SI: m.SI, SW: m.SW }, m.names, { ...m.opt, u0: last.x0, G: job.D.G, hem: Int32Array.from(hem), arms: body.B.arm });
+  const sim = new LiveSim(job, coll, { SI: m.SI, SW: m.SW }, m.names, { ...m.opt, fold: new SkinFold(coll, body.pos, m.skin, m.names, m.heads), u0: last.x0, G: job.D.G, hem: Int32Array.from(hem), arms: body.B.arm });
   const fit = new LiveFit(job.D.cloth, freeEdgeDist(job.mesh.fields, job.D.cloth.n), body.pos, m.skin);
   if (m.opt?.adapt !== undefined) sim.adapt = Boolean(m.opt.adapt);
   live = { id: m.job, sim, fit, frames: 0, nb: body.pos.length / 3, pool: [] };

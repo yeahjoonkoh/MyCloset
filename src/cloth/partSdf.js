@@ -203,6 +203,25 @@ export function vidAt(g, x, y, z) {
   return g.vid[k * g.nx * g.ny + j * g.nx + i];
 }
 
+/**
+ * A per-vertex vector field f (3 per body vertex) at (x, y, z) into out[0..2]: trilinear over the eight
+ * cells around the point, each with the value of its closest surface vertex (cells without one: 0).
+ * Continuous in space, unlike the value of the nearest cell alone (a point moving past a cell border
+ * saw the field jump by the difference between two vertices and was thrown).
+ */
+export function fieldAt(g, f, x, y, z, out) {
+  const inv = 1 / g.h, fx = (x - g.o[0]) * inv, fy = (y - g.o[1]) * inv, fz = (z - g.o[2]) * inv;
+  out[0] = 0; out[1] = 0; out[2] = 0;
+  if (!(fx >= 0 && fy >= 0 && fz >= 0 && fx < g.nx - 1 && fy < g.ny - 1 && fz < g.nz - 1)) return;
+  const i = fx | 0, j = fy | 0, k = fz | 0, tx = fx - i, ty = fy - j, tz = fz - k, nx = g.nx, nxy = nx * g.ny, c = k * nxy + j * nx + i, V = g.vid;
+  for (let q = 0; q < 8; q++) {
+    const v = V[c + (q & 1) + (q & 2 ? nx : 0) + (q & 4 ? nxy : 0)];
+    if (v < 0) continue;
+    const w = (q & 1 ? tx : 1 - tx) * (q & 2 ? ty : 1 - ty) * (q & 4 ? tz : 1 - tz);
+    out[0] += w * f[3 * v]; out[1] += w * f[3 * v + 1]; out[2] += w * f[3 * v + 2];
+  }
+}
+
 /** Trilinear distance at (x, y, z) and its gradient into grad[0..2]; NaN near an open boundary; +band outside the grid. */
 export function sample(g, x, y, z, grad) {
   const inv = 1 / g.h;

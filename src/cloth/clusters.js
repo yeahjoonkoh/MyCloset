@@ -79,12 +79,12 @@ export function identityPose(nb, out = new Float64Array(12 * nb)) {
  * Bone remap by name: finger bones -> their hand, foot / toe -> shin; `extra` maps names to names
  * (e.g. { LeftUpLeg: 'Hips' }) applied after that. Returns Int32Array bone -> target bone.
  */
-export function boneRemap(names, extra = {}) {
+export function boneRemap(names, extra = {}, { fingers = false } = {}) {
   const at = new Map(names.map((n, i) => [n, i]));
   return Int32Array.from(names, (n, i) => {
     let t = n;
     const hand = /^(Left|Right)Hand./.exec(n);
-    if (hand) t = `${hand[1]}Hand`;
+    if (hand && !fingers) t = `${hand[1]}Hand`; // fingers: true keeps the finger bones (collider.js: the hand as it is posed)
     else if (/^(Left|Right)(Foot|ToeBase)$/.test(n)) t = `${n.startsWith('Left') ? 'Left' : 'Right'}Leg`;
     if (extra[t]) t = extra[t];
     return at.get(t) ?? i;

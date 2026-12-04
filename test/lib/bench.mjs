@@ -32,7 +32,9 @@ const coll = new Collider(inp, { index: b.skinIndex, weight: b.skinWeight }, b.b
 const skin = clothSkin(R.bind, inp.tris, J.D.cloth.rep, { SI: b.skinIndex, SW: b.skinWeight, names: b.boneNames });
 const Fl = J.mesh.fields, hem = [];
 for (let i = 0; i < J.D.cloth.n; i++) if (Fl[4 * i + 2] < 1 && J.D.cloth.rep[i] === i) hem.push(i);
-const sim = new LiveSim(J, coll, skin, b.boneNames, { u0: x0, G: J.D.G, hem: Int32Array.from(hem), arms: inp.B.arm, ...(globalThis.BENCH_OPT ?? {}) });
+const { SkinFold: FoldC } = await mod('src/cloth/fold.js');
+const simFold = process.env.NOCOLLFOLD ? null : new FoldC(coll, inp.pos, { index: b.skinIndex, weight: b.skinWeight }, b.boneNames, heads); // NOCOLLFOLD=1: the cloth collides with the uncorrected body (before 2026-12-04)
+const sim = new LiveSim(J, coll, skin, b.boneNames, { fold: simFold, u0: x0, G: J.D.G, hem: Int32Array.from(hem), arms: inp.B.arm, ...(globalThis.BENCH_OPT ?? {}) });
 sim.adapt = false;
 if (process.env.NOSELF) sim.self = () => {}; // NOSELF=1: no cloth-cloth collision (diagnosis)
 const arm = JSON.parse(process.env.ARM ?? 'null') ?? { armRaise_female: { sides: [1.03, 1.31].map((d) => d * Math.PI / 180) } };
@@ -97,7 +99,8 @@ function pokeCheck(acc) {
   foldQ ??= new SkinFold(coll, inp.pos, { index: b.skinIndex, weight: b.skinWeight }, b.boneNames, heads);
   foldD = foldQ.compute(B, foldD ?? new Float32Array(3 * foldQ.idx.length));
   poke.rest.set(inp.pos);
-  for (let q = 0; q < foldQ.idx.length; q++) { const o = 3 * foldQ.idx[q]; poke.rest[o] += foldD[3 * q]; poke.rest[o + 1] += foldD[3 * q + 1]; poke.rest[o + 2] += foldD[3 * q + 2]; }
+  // NOFOLD=1: the skin without the self-contact corrective (diagnosis)
+  if (!process.env.NOFOLD) for (let q = 0; q < foldQ.idx.length; q++) { const o = 3 * foldQ.idx[q]; poke.rest[o] += foldD[3 * q]; poke.rest[o + 1] += foldD[3 * q + 1]; poke.rest[o + 2] += foldD[3 * q + 2]; }
   N.fill(0);
   for (let t = 0; t < Tt.length; t += 3) { const a = 3 * Tt[t], bb = 3 * Tt[t + 1], cc = 3 * Tt[t + 2];
     const ux = x[bb] - x[a], uy = x[bb + 1] - x[a + 1], uz = x[bb + 2] - x[a + 2], vx = x[cc] - x[a], vy = x[cc + 1] - x[a + 1], vz = x[cc + 2] - x[a + 2];
@@ -120,6 +123,44 @@ function pokeCheck(acc) {
     if (sd > 0.05) { cnt++; acc.reg[regionOf[v]] = (acc.reg[regionOf[v]] ?? 0) + 1; if (sd > worst) worst = sd;
       if (process.env.POKE === 'where') { const key = `${reg} rest(${Math.round(inp.pos[3 * v] / 4) * 4},${Math.round(inp.pos[3 * v + 1] / 4) * 4},${Math.round(inp.pos[3 * v + 2] / 4) * 4})`; const e = (acc.where ??= new Map()).get(key) ?? { n: 0, sd: 0, cd: 0, coll: 0 }; e.n++; e.sd += sd; e.cd += Math.sqrt(bd); e.coll += coll.dmin[bi]; acc.where.set(key, e); } } }
   acc.n.push(cnt); acc.worst.push(worst);
+}
+// CUFF=1: where the left cuff sits: how far the sleeve end lies past the wrist joint along the forearm, the
+// cuff's mean radius there, and the hand's largest radius at the same station (cm).
+const cuff = {};
+function cuffCheck(clip) {
+  const nm = b.boneNames, iF = nm.indexOf('LeftForeArm'), iH = nm.indexOf('LeftHand'), x = sim.c.x, vk = J.D.G.mesh.vertexKind;
+  const at = (i) => { const o = 12 * i, px = heads[3 * i], py = heads[3 * i + 1], pz = heads[3 * i + 2]; return [B[o] * px + B[o + 1] * py + B[o + 2] * pz + B[o + 3], B[o + 4] * px + B[o + 5] * py + B[o + 6] * pz + B[o + 7], B[o + 8] * px + B[o + 9] * py + B[o + 10] * pz + B[o + 11]]; };
+  const e = at(iF), w = at(iH), ax = [w[0] - e[0], w[1] - e[1], w[2] - e[2]], L = Math.hypot(...ax); ax[0] /= L; ax[1] /= L; ax[2] /= L;
+  const tr = (px, py, pz) => { const dx = px - e[0], dy = py - e[1], dz = pz - e[2], t = dx * ax[0] + dy * ax[1] + dz * ax[2]; return [t - L, Math.hypot(dx - t * ax[0], dy - t * ax[1], dz - t * ax[2])]; };
+  let end = -1e9; const pts = [];
+  for (let i = 0; i < sim.n; i++) { if (vk[i] !== 1) continue; const [t, r] = tr(x[3 * i], x[3 * i + 1], x[3 * i + 2]); if (r > 12 || t < -15 || t > 25) continue; pts.push([t, r]); if (t > end) end = t; }
+  const ring = pts.filter((q) => q[0] > end - 1.5).map((q) => q[1]), rc = ring.reduce((u, v) => u + v, 0) / ring.length;
+  skinPositions(inp.pos, b.skinIndex, b.skinWeight, B, poke.posed);
+  let rh = 0, rmax = 0, tmax = 0;
+  for (let v = 0; v < poke.posed.length / 3; v++) { if (regionOf[v] !== 'forearm') continue; const [t, r] = tr(poke.posed[3 * v], poke.posed[3 * v + 1], poke.posed[3 * v + 2]); if (Math.abs(t - end) < 0.75 && r > rh) rh = r; if (t > 0 && t < 25 && r > rmax) { rmax = r; tmax = t; } }
+  if (!cuff[clip]) { // girth of the left hand / wrist (convex hull of each 1.5 cm slice across the forearm axis) and of the sleeve there
+    const up = Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], u = [ax[1] * up[2] - ax[2] * up[1], ax[2] * up[0] - ax[0] * up[2], ax[0] * up[1] - ax[1] * up[0]], ul = Math.hypot(...u); u[0] /= ul; u[1] /= ul; u[2] /= ul;
+    const w2 = [ax[1] * u[2] - ax[2] * u[1], ax[2] * u[0] - ax[0] * u[2], ax[0] * u[1] - ax[1] * u[0]];
+    const hull = (P) => { if (P.length < 3) return 0; P.sort((p, q) => p[0] - q[0] || p[1] - q[1]); const cr = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]); const H = [];
+      for (const pass of [P, [...P].reverse()]) { const s0 = H.length; for (const p of pass) { while (H.length - s0 >= 2 && cr(H[H.length - 2], H[H.length - 1], p) <= 0) H.pop(); H.push(p); } H.pop(); }
+      let L2 = 0; for (let i = 0; i < H.length; i++) { const q = H[(i + 1) % H.length]; L2 += Math.hypot(q[0] - H[i][0], q[1] - H[i][1]); } return L2; };
+    const girth = (get, n, ok) => [-6, -4, -2, 0, 2, 4, 6, 8, 10, 12].map((t0) => { const P = []; for (let v = 0; v < n; v++) { if (!ok(v)) continue; const p = get(v), dx = p[0] - w[0], dy = p[1] - w[1], dz = p[2] - w[2], t = dx * ax[0] + dy * ax[1] + dz * ax[2]; if (Math.abs(t - t0) > 0.75) continue; const a2 = dx * u[0] + dy * u[1] + dz * u[2], b2 = dx * w2[0] + dy * w2[1] + dz * w2[2]; if (Math.hypot(a2, b2) < 12) P.push([a2, b2]); } return `${t0}:${hull(P).toFixed(1)}`; }).join(' ');
+    console.log('   hand girth by cm past the wrist  ', girth((v) => [poke.posed[3 * v], poke.posed[3 * v + 1], poke.posed[3 * v + 2]], poke.posed.length / 3, (v) => regionOf[v] === 'forearm'));
+    console.log('   sleeve girth by cm past the wrist', girth((v) => [x[3 * v], x[3 * v + 1], x[3 * v + 2]], sim.n, (v) => vk[v] === 1));
+  }
+  // is the arm in the sleeve? centre of the left cuff ring (within 3 cm of the sleeve hem) to the line elbow -> wrist -> beyond
+  let cx = 0, cy = 0, cz = 0, cn2 = 0; const Fd = J.mesh.fields, u0 = sim.u0;
+  for (let i = 0; i < sim.n; i++) if (vk[i] === 1 && Fd[4 * i + 1] < 3 && u0[3 * i] > 0) { cx += x[3 * i]; cy += x[3 * i + 1]; cz += x[3 * i + 2]; cn2++; }
+  cx /= cn2; cy /= cn2; cz /= cn2;
+  const dxo = cx - e[0], dyo = cy - e[1], dzo = cz - e[2], to = Math.max(0, dxo * ax[0] + dyo * ax[1] + dzo * ax[2]);
+  const off = Math.hypot(dxo - to * ax[0], dyo - to * ax[1], dzo - to * ax[2]);
+  // bare forearm: left forearm skin vertices (3 cm below the elbow .. 2 cm above the wrist) with no left-sleeve particle within 6 cm, or lying outside the nearest one
+  let bare = 0, nf = 0; const N2 = poke.nrm;
+  for (let v = 0; v < poke.posed.length / 3; v++) { if (regionOf[v] !== 'forearm' || inp.pos[3 * v] < 0) continue; const px = poke.posed[3 * v], py = poke.posed[3 * v + 1], pz = poke.posed[3 * v + 2]; const [t] = tr(px, py, pz); if (t < 3 - L || t > -2) continue; nf++;
+    let bd = 36, bi = -1; for (let i = 0; i < sim.n; i++) { if (vk[i] !== 1 || u0[3 * i] < 0) continue; const d = (x[3 * i] - px) ** 2 + (x[3 * i + 1] - py) ** 2 + (x[3 * i + 2] - pz) ** 2; if (d < bd) { bd = d; bi = i; } }
+    if (bi < 0) { bare++; continue; }
+    const r = 3 * sim.c.rep[bi]; if (process.env.POKE && ((px - x[3 * bi]) * N2[r] + (py - x[3 * bi + 1]) * N2[r + 1] + (pz - x[3 * bi + 2]) * N2[r + 2]) * globalThis.pokeSign > 0.3 * Math.hypot(N2[r], N2[r + 1], N2[r + 2])) bare++; }
+  const c = (cuff[clip] ??= { bare: [], nf, end: [], rc: [], rh: [], off: [], along: [], rmax, tmax }); c.off.push(off); c.bare.push(bare); c.along.push(to - L); c.end.push(end); c.rc.push(rc); c.rh.push(rh);
 }
 let T = 0;
 // TRUTH=1: cloth against the posed skin itself (not the collider's fields): nearest posed body vertex,
@@ -247,10 +288,12 @@ for (const [clip, secs] of SEQ) {
       const n = Number(process.env.EVERY); if (f % n) continue; T += n / 60; P.step(n / 60, B); sim.pose(T, B);
     } else { T += 1 / 60; P.step(1 / 60, B); const Js = soft ? soft.step(1 / 60, B) : null; sim.pose(T, B, false, soft?.collide ? Js : null); }
     frames++;
+    if (process.env.CUFF && f % 4 === 0 && f < 60) cuffCheck(clip);
     if (f < 60) continue; // cross-fade
     const s = sim.stats();
     if (process.env.TRUTH && f % 4 === 0) truthCheck(tr);
     if (process.env.POKE && f % 4 === 0) pokeCheck(pk);
+    if (process.env.CUFF && f % 4 === 0) cuffCheck(clip);
     if (process.env.LAG) {
       const u = sim.localize(new Float32Array(3 * sim.n)); lag.hist.push(u); if (lag.hist.length > 6) lag.hist.shift();
       const SI = skin.SI, SW = skin.SW, x = sim.c.x;
@@ -304,6 +347,7 @@ for (const [clip, secs] of SEQ) {
   if (RT) console.log(`${clip.padEnd(9)} scene speed (rate) ${st(rates)}`);
   if (process.env.LAG) console.log(`${clip.padEnd(9)} DISPLAY ERROR cm (worst particle; median / p95 / max): 1 frame late ${st(lag.e[1])} | 3 frames ${st(lag.e[3])} | 5 frames ${st(lag.e[5])}   hem only: 1 fr ${st(lag.hemE[1])} | 3 fr ${st(lag.hemE[3])} | 5 fr ${st(lag.hemE[5])}`);
   if (process.env.POKE === 'where') for (const [k, e] of [...pk.where].sort((u, v) => v[1].n - u[1].n).slice(0, 9)) console.log(`     ${String((e.n / pk.n.length).toFixed(1)).padStart(5)} per frame  ${k}  mean outside ${(e.sd / e.n).toFixed(2)} cm, cloth vertex ${(e.cd / e.n).toFixed(1)} cm away, collider says cloth is ${(e.coll / e.n).toFixed(2)} cm from the skin`);
+  if (process.env.CUFF && cuff[clip]) { const c = cuff[clip]; console.log(`${clip.padEnd(9)} LEFT CUFF: end past wrist cm ${st(c.end)}  over time ${c.end.filter((_, i) => i % 15 === 0).map((v) => v.toFixed(1)).join(' ')}  BARE FOREARM vertices ${st(c.bare)} of ${c.nf}  CUFF CENTRE off the forearm line cm ${st(c.off)} (along, past the wrist ${st(c.along)})  cuff radius ${st(c.rc)}  hand radius there ${st(c.rh)}  (hand widest ${c.rmax.toFixed(1)} cm at ${c.tmax.toFixed(1)} past the wrist)`); }
   if (process.env.POKE) console.log(`${clip.padEnd(9)} SKIN THROUGH CLOTH (body vertices > 0.05 cm outside the cloth, away from its edges): vertices ${st(pk.n)}  furthest cm ${st(pk.worst)}  where ${JSON.stringify(Object.fromEntries(Object.entries(pk.reg).map(([k, v]) => [k, +(v / pk.n.length).toFixed(1)])))}`);
   if (process.env.TRUTH) console.log(`${clip.padEnd(9)} UNDER THE SKIN (> 0.3 cm, posed mesh): particles ${st(tr.n)}  deepest cm ${st(tr.worst)}  where ${JSON.stringify(Object.fromEntries(Object.entries(tr.reg).map(([k, v]) => [k, +(v / tr.n.length).toFixed(1)])))}`);
   console.log(`${clip.padEnd(9)} edge x ${st(edge)}  deep cm ${st(deep)}  fastest cm/s ${st(rel)}  hem cm ${st(hemS)}  edges>x2 ${st(over)}  inside ${st(inside)}  trips ${sim.trips - trips0}`);
