@@ -1,5 +1,6 @@
-// Per-vertex distance fields on the flat pattern (WP20), cm: to the neckline, the sleeve hems, the
-// body hem and the nearest seam of the vertex's own piece. Used for the rendering (rib band, hem
+// Per-vertex distance fields on the flat pattern (WP20), cm: to the neckline (hood opening), the limb
+// hems (sleeve / leg hems), the body hem or the waist edge of a bottom (waistband) and the nearest seam
+// of the vertex's own piece. Slots come from edge kinds and piece.kind (WP24). Used for the rendering (rib band, hem
 // stitching, seam lines) and to decide which skin is covered (distance to the nearest free edge).
 
 const segDist = (px, py, ax, ay, bx, by) => {
@@ -8,7 +9,7 @@ const segDist = (px, py, ax, ay, bx, by) => {
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 };
 
-/** Float32Array(4 n): [neckline, sleeve hem, body hem, seam] distances per vertex (1e3 = none on that piece). */
+/** Float32Array(4 n): [neckline, limb hem, body hem / waist, seam] distances per vertex (1e3 = none on that piece). */
 export function edgeFields(G) {
   const m = G.mesh, V = m.vertices, out = new Float32Array(4 * m.vertexCount).fill(1e3);
   const seamEdges = new Set(m.seams.flatMap((s) => [`${s.a.piece}.${s.a.edge}`, `${s.b.piece}.${s.b.edge}`]));
@@ -16,7 +17,9 @@ export function edgeFields(G) {
     const pc = G.pattern.pieces[id], o = m.offsets[id], cnt = m.pieces[id].vertices.length / 2;
     const lists = [[], [], [], []];
     for (const e of pc.edges) {
-      const slot = e.kind === 'neckline' || e.kind === 'opening' ? 0 : e.kind === 'hem' ? (id.startsWith('sleeve') ? 1 : 2) : seamEdges.has(`${id}.${e.id}`) ? 3 : -1;
+      // slot 0 neckline / hood opening; 1 limb hem (sleeve, leg); 2 body hem or waist (waistband); 3 seams
+      const limb = pc.kind === 1 || pc.kind === 3;
+      const slot = e.kind === 'neckline' || e.kind === 'opening' ? 0 : e.kind === 'hem' ? (limb ? 1 : 2) : e.kind === 'waist' ? 2 : seamEdges.has(`${id}.${e.id}`) ? 3 : -1;
       if (slot >= 0) lists[slot].push(e.points);
     }
     for (let k = 0; k < cnt; k++) {

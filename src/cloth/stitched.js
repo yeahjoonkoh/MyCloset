@@ -263,6 +263,8 @@ export class Stitched {
   regionStrain() {
     const r = this.stats?.strain?.regions;
     if (!r) return null;
-    return Object.fromEntries(REGIONS.map((k) => [k, { max: 100 * r[k].max, mean: 100 * r[k].mean }]));
+    // a top: the fixed REGIONS; a bottom: its pattern.regions (job.js regionNames)
+    const keys = this.garment.bottom ? Object.keys(r) : REGIONS;
+    return Object.fromEntries(keys.filter((k) => r[k]).map((k) => [k, { max: 100 * r[k].max, mean: 100 * r[k].mean }]));
   }
 }

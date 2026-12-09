@@ -37,8 +37,9 @@ export function edgeLength(G, x, piece, edgeId) {
   return len;
 }
 
-/** Sewn garment measurements (cm) vs the flat pattern (= chart). */
+/** Sewn garment measurements (cm) vs the flat pattern (= chart). A bottom: bottomMeasures. */
 export function garmentMeasures(G, x) {
+  if (G.pattern.family === 'bottom') return bottomMeasures(G, x);
   const P = G.pattern, f = P.pieces.front, sl = P.pieces.sleeveR, prm = P.params;
   const girth = (y) => materialLine(G, x, 'front', 1, y) + materialLine(G, x, 'back', 1, y);
   const hem = edgeLength(G, x, 'front', 'hem') + edgeLength(G, x, 'back', 'hem');
@@ -53,4 +54,36 @@ export function garmentMeasures(G, x) {
   const expect = { chest: prm.chest, waist: prm.waist, hem: prm.hem, length: prm.length, sleeveBelowBicep: prm.sleeve + sl.levels.bicep, opening: prm.opening };
   const err = Object.fromEntries(Object.keys(out).map((k) => [k, (out[k] - expect[k]) / expect[k]]));
   return { cm: out, chart: expect, err };
+}
+
+/**
+ * Sewn measurements of a bottom (WP25), from pattern.regions: waist along the top edge (4 panels),
+ * hip girth on the hip line, per leg the thigh / knee girths and the leg opening (hem), inseam and
+ * outseam (front panel's edge, = the back's), front / back rise (one panel's centre seam, both
+ * sides averaged). { cm, chart, err } as for a top (the mean of the two legs), + perSide { L, R }.
+ */
+export function bottomMeasures(G, x) {
+  const P = G.pattern, R = P.regions, prm = P.params;
+  const ids = (S) => Object.values(P.pieces).filter((pc) => pc.wrap?.around === 'leg' && pc.wrap.side === S);
+  const legs = { L: ids('L'), R: ids('R') }, all = [...legs.L, ...legs.R];
+  const girth = (pcs, y) => pcs.reduce((a, pc) => a + materialLine(G, x, pc.id, 1, y + 1e-4), 0);
+  const edges = (pcs, kind) => pcs.reduce((a, pc) => a + edgeLength(G, x, pc.id, pc.edges.find((e) => e.kind === kind).id), 0);
+  const front = (S) => legs[S].find((pc) => pc.wrap.face === 'front'), back = (S) => legs[S].find((pc) => pc.wrap.face === 'back');
+  const perSide = {};
+  const side = (key, f) => { perSide[key] = { L: f('L'), R: f('R') }; return 0.5 * (perSide[key].L + perSide[key].R); };
+  const out = {
+    waist: edges(all, 'waist'),
+    hip: girth(all, R.hip.y),
+    thigh: side('thigh', (S) => girth(legs[S], R.thigh.y)),
+    ...(R.knee ? { knee: side('knee', (S) => girth(legs[S], R.knee.y)) } : {}),
+    legOpening: side('legOpening', (S) => edges(legs[S], 'hem')),
+    inseam: side('inseam', (S) => edges([front(S)], 'inseam')),
+    outseam: side('outseam', (S) => edges([front(S)], 'outseam')),
+    frontRise: side('frontRise', (S) => edges([front(S)], 'rise')),
+    backRise: side('backRise', (S) => edges([back(S)], 'rise')),
+  };
+  const expect = { waist: prm.waist, hip: prm.hip, thigh: prm.thigh, ...(R.knee ? { knee: prm.knee } : {}), legOpening: prm.opening,
+    inseam: prm.inseam, outseam: P.checks.outseam, frontRise: prm.frontRise, backRise: prm.backRise };
+  const err = Object.fromEntries(Object.keys(out).map((k) => [k, (out[k] - expect[k]) / expect[k]]));
+  return { cm: out, chart: expect, err, perSide };
 }

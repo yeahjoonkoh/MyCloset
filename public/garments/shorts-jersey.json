@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "id": "shorts-jersey",
+  "type": "shorts",
+  "name": "Jersey Shorts",
+  "fitType": "regular",
+  "gender": "unisex",
+  "note": "Unisex elastic-waist jersey shorts, 18 cm inseam. OUR OWN DEMO CHART (not a brand's): finished-garment measurements in cm. waist = relaxed elastic waistband circumference at the top edge; hip = full circumference at hipBelowWaist below the top edge; thigh = one leg's circumference 2.5 cm below the crotch; legOpening = one leg's hem circumference; frontRise / backRise = along the centre seam from the top of the waistband to the crotch point; inseam = crotch point to hem. No knee (the hem is above it). Drafted with the pants drafter (src/patternPants.js). Grading: waist / hip 6 cm, thigh / leg opening 3, rises 1 / 1.5 per size; inseam 18 in every size.",
+  "color": "#5b6770",
+  "insideColor": "#4a555d",
+  "fabric": {
+    "name": "cotton-poly sweat jersey (loopback)",
+    "gsm": 220,
+    "stretch": 0.06,
+    "bendStiffness": 1.2,
+    "bendingRigidity": 0.06,
+    "thickness": 0.35,
+    "selfFriction": 0.55,
+    "rib": {
+      "name": "elastic waistband (jersey casing over 3 cm knitted elastic)",
+      "gsm": 420,
+      "width": {
+        "waist": 3
+      },
+      "bendingRigidity": 0.2,
+      "stretchCompliance": 2e-06,
+      "note": "The waistband is the top 3 cm of the four panels: a jersey casing gathered on knitted elastic (WP25b: the casing, the panels' top edge, is as wide as the hip, pattern.params.waistband.casing, default the chart hip; the cloth model gathers it onto the elastic, fading out down to the hip line), a band of rib-compliant edges whose rest length is the chart waist; stretch compliance 2e-6 cm/dyn per edge (WP25): the 3 cm band has EA ~ 20 N on the 2 cm mesh (~1.3 w / compliance per unit strain), ~2 N at 10 % stretch, as a knitted waistband elastic (estimated)."
+    },
+    "note": "gsm: 220 g/m^2 loopback jersey (French terry, light). stretch 6 % before a girth reads as too tight. bendingRigidity (KES-FB2 B, gf*cm^2/cm) estimated 0.06 (between the 160 g/m^2 tee jersey and the hoodie fleece). thickness: collision skin offset (cm)."
+  },
+  "sizes": [
+    { "id": "XS",  "waist": 62, "hip": 92,  "thigh": 58, "legOpening": 54, "frontRise": 27, "backRise": 35,   "inseam": 18 },
+    { "id": "S",   "waist": 68, "hip": 98,  "thigh": 61, "legOpening": 57, "frontRise": 28, "backRise": 36.5, "inseam": 18 },
+    { "id": "M",   "waist": 74, "hip": 104, "thigh": 64, "legOpening": 60, "frontRise": 29, "backRise": 38,   "inseam": 18 },
+    { "id": "L",   "waist": 80, "hip": 110, "thigh": 67, "legOpening": 63, "frontRise": 30, "backRise": 39.5, "inseam": 18 },
+    { "id": "XL",  "waist": 86, "hip": 116, "thigh": 70, "legOpening": 66, "frontRise": 31, "backRise": 41,   "inseam": 18 },
+    { "id": "XXL", "waist": 92, "hip": 122, "thigh": 73, "legOpening": 69, "frontRise": 32, "backRise": 42.5, "inseam": 18 }
+  ],
+  "defaultSize": "M",
+  "fit": {
+    "elasticWaist": { "stretchLimit": 0.3, "note": "WP26b: the waist verdict and the recommendation use the elastic range instead of fixed cm classes: relaxed band <= body waist where the band sits <= relaxed x 1.3 is a fit (regular up to 75 % of the limit, snug beyond); more than 30 % stretch reads as too tight (a 32-35 mm knitted waistband elastic is comfortable to ~30 %; the casing's full extension (WP25b: the casing is drafted as wide as the chart hip, so casing / relaxed band = 33-48 %, 41 % on M) is what lets it over the hips), a band larger than the body waist barely grips (loose) and more than 4 % larger slides down (oversized). recommend.minEase.waist is not used for an elastic waist." },
+    "idealHem": { "hemAboveKnee": 12, "note": "WP26b: the length verdict compares the chart inseam with the inseam that would end the hem 12 cm above the knee joint (mid-thigh for an 18 cm inseam short on an average body), measured from where this size's crotch point sits on the body" },
+    "note": "Ease = garment - body (cm). Below 'snug' = too tight (for girths 'snug' defaults to -stretch x garment). waist: relaxed elastic band vs the body waist (meant to be smaller). legOpening: hem vs the thigh girth at the hem height. length: outseam vs the outseam that would put the hem at mid-thigh.",
+    "regions": {
+      "waist":      { "label": "Waist",       "snug": -16, "regular": -10, "loose": -2, "oversized": 6, "note": "elastic: relaxed band 4-10 cm smaller than the body waist" },
+      "hip":        { "label": "Hip",         "regular": 4, "loose": 12, "oversized": 22 },
+      "thigh":      { "label": "Thigh",       "regular": 3, "loose": 10, "oversized": 18 },
+      "legOpening": { "label": "Leg opening", "regular": 2, "loose": 8, "oversized": 14 },
+      "length":     { "label": "Length",      "snug": -6, "regular": -2, "loose": 3, "oversized": 7 }
+    },
+    "recommend": {
+      "rule": "smallest size whose hip ease >= 2 cm, thigh ease >= 2 cm, waistband no more than 14 cm smaller than the body waist (elastic) and leg opening ease >= 0 cm; if no size qualifies, the largest size",
+      "minEase": { "hip": 2, "thigh": 2, "waist": -14, "legOpening": 0 }
+    }
+  },
+  "pattern": {
+    "note": "Same trouser block as pants-straight.json (see its pattern.note); no knee line (the chart has no knee: the leg runs from the hip line straight to the hem).",
+    "hipBelowWaist": { "XS": 18, "S": 19, "M": 20, "L": 20.5, "XL": 21, "XXL": 21.5 },
+    "waistband": { "width": 3, "elastic": true },
+    "hemRib": null,
+    "split": { "hip": 1, "leg": 1 },
+    "extension": { "front": 1, "back": 2.4 },
+    "seatAngleDeg": 11,
+    "frontCentreIn": 1,
+    "frontWaistDrop": 0,
+    "rise": { "front": { "atHip": 0.55, "atCrotch": 0.5 }, "back": { "atHip": 0.5, "atCrotch": 0.45 } },
+    "inseamCurve": { "atKnee": 0.4, "atCrotch": 0.25 },
+    "outseamCurve": { "atHip": 0.4, "atKnee": 0.35 },
+    "waistCurve": 0.35,
+    "allowance": { "seam": 1.0, "waist": 1.0, "hem": 2.5, "neckline": 1.0, "sleeveHem": 2.5 },
+    "mesh": { "target": 1.0, "coarse": 2.0 }
+  }
+}

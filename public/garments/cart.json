@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Demo shopping cart. Every item is a t-shirt product built from base (a garment JSON in this folder): name, colour, fit type and price replace the base's, and delta adds centimetres to every size of the base size chart (sizes[].<key>) or to a per-size pattern parameter (pattern.<key>, number or per-size map). The size is the one the shopper put in the cart. price is optional (null = not shown). recommendMinEase (optional) overrides the base's fit.recommend.minEase per region, so the recommended size keeps the intended look (an oversized tee is recommended with oversized ease).",
+  "note": "Demo shopping cart. Every item is a product built from base (a garment JSON in this folder): name, colour, fit type and price replace the base's, and delta adds centimetres to every size of the base size chart that has that measurement (sizes[].<key>; e.g. shorts have no knee) or to a per-size pattern parameter (pattern.<key>, number or per-size map). The size is the one the shopper put in the cart. price is optional (null = not shown). recommendMinEase (optional) overrides the base's fit.recommend.minEase per region, so the recommended size keeps the intended look (an oversized tee is recommended with oversized ease).",
   "currency": "USD",
   "items": [
     {
@@ -20,6 +20,28 @@
       "name": "SI Hooded Full Zip",
       "colorName": "Melange grey",
       "color": "#8c8d8f",
+      "fitType": "regular",
+      "size": "M",
+      "price": null,
+      "delta": {}
+    },
+    {
+      "id": "straight-trousers-navy",
+      "base": "pants-straight.json",
+      "name": "Straight Twill Trousers",
+      "colorName": "Navy",
+      "color": "#1f2a44",
+      "fitType": "regular",
+      "size": "M",
+      "price": null,
+      "delta": {}
+    },
+    {
+      "id": "jersey-shorts-slate",
+      "base": "shorts-jersey.json",
+      "name": "Jersey Shorts",
+      "colorName": "Slate grey",
+      "color": "#5b6770",
       "fitType": "regular",
       "size": "M",
       "price": null,

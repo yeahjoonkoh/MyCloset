@@ -10,16 +10,39 @@
 // sleeve's +x half is its front; the left sleeve is its mirror.
 
 import {
-  add, mul, line, vcubic, mirrorRev, reverseCurves, sampleCurves, polyLength, cumLength, pointAt,
-  offsetPolyline, lineIntersect, dist, outward, polygonArea, bisect, sliceX, removeLoops,
+  add, mul, line, vcubic, mirrorRev, reverseCurves, sampleCurves, polyLength, cumLength,
+  dist, polygonArea, bisect, sliceX,
 } from './patternGeom.js';
+import { makeEdge, allowanceOf, addNotch, allowanceOutline, outlineOf } from './patternParts.js';
+import { draftPants, PANTS_IDS } from './patternPants.js';
 
 export const PIECE_IDS = ['front', 'back', 'sleeveL', 'sleeveR'];
 export const HOOD_IDS = ['hoodL', 'hoodR'];
+export { PANTS_IDS };
+
+/**
+ * Garment type registry: type -> { family, anchor, pieces (mesh order), draft }. `shorts` is the
+ * pants drafter with a short inseam. A garment without `type` is a t-shirt.
+ */
+export const GARMENT_TYPES = {
+  tshirt: { family: 'top', anchor: 'hps', pieces: PIECE_IDS, draft: (d, s) => draftTop(d, s) },
+  hoodie: { family: 'top', anchor: 'hps', pieces: [...PIECE_IDS, ...HOOD_IDS], draft: (d, s) => draftTop(d, s) },
+  pants: { family: 'bottom', anchor: 'waist', pieces: PANTS_IDS, draft: (d, s) => draftPants(d, s) },
+  shorts: { family: 'bottom', anchor: 'waist', pieces: PANTS_IDS, draft: (d, s) => draftPants(d, s) },
+};
+/** Registry entry of a garment (throws for an unknown type). */
+export function garmentType(data) {
+  const t = GARMENT_TYPES[data.type ?? 'tshirt'];
+  if (!t) throw new Error(`${data.id}: unknown garment type "${data.type}" (known: ${Object.keys(GARMENT_TYPES).join(', ')})`);
+  return t;
+}
 /** Pieces of a garment, in mesh order (vertexPiece indices). */
-export const pieceIds = (data) => (data.type === 'hoodie' ? [...PIECE_IDS, ...HOOD_IDS] : PIECE_IDS);
-/** Piece kind: 0 body (front / back), 1 sleeve, 2 hood. */
-export const pieceKind = (id) => (id.startsWith('sleeve') ? 1 : id.startsWith('hood') ? 2 : 0);
+export const pieceIds = (data) => garmentType(data).pieces;
+/**
+ * Piece kind from a piece id: 0 torso body (front / back), 1 sleeve, 2 hood, 3 leg panel. A helper
+ * only: drafted pieces carry `piece.kind`, which is what later stages read.
+ */
+export const pieceKind = (id) => (/^(front|back)[LR]$/.test(id) ? 3 : id.startsWith('sleeve') ? 1 : id.startsWith('hood') ? 2 : 0);
 const DEG = Math.PI / 180;
 
 /** One size's chart entry + drafting parameters (per-size maps resolved). */
@@ -38,18 +61,6 @@ export function resolveParams(data, sizeId) {
     neckline: p.neckline, armhole: p.armhole, cap: p.cap, notch: p.armholeNotch, allowance: p.allowance,
     hood: data.type === 'hoodie' ? { ...p.hood, height: s.hoodHeight, depth: s.hoodDepth } : null,
   };
-}
-
-function makeEdge(id, kind, curves, from, to) {
-  const points = sampleCurves(curves);
-  return { id, kind, curves, points, length: polyLength(points), from, to };
-}
-
-/** Allowance (cm) of an edge kind. */
-function allowanceOf(kind, piece, A) {
-  if (kind === 'neckline' || kind === 'opening') return A.neckline;
-  if (kind === 'hem') return piece.startsWith('sleeve') ? A.sleeveHem : A.hem;
-  return A.seam;
 }
 
 /** Front or back body piece. splitNeck: the neckline is two edges (HPS -> centre, centre -> HPS), sewn to the hood. */
@@ -85,7 +96,7 @@ function bodyPiece(kind, P, splitNeck = false) {
   ];
   const waistS = polyLength(sampleCurves([side[0]])) / edges[1].length; // waist point along the side (from the hem)
   return {
-    id: kind, name: kind === 'front' ? 'Front' : 'Back', centre, posSide: pos, edges,
+    id: kind, name: kind === 'front' ? 'Front' : 'Back', kind: 0, wrap: { around: 'torso', side: null, face: kind }, centre, posSide: pos, edges,
     landmarks: { HPS, SP, U, C, W, H, neck: [0, -d] },
     levels: { chest: C[1], waist: W[1], hem: H[1], underarm: U[1] },
     centreLine: [[0, -d], [0, H[1]]],
@@ -142,7 +153,7 @@ function sleevePiece(side, P, cap) {
   if (mirror) edges = [edges[0], ...edges.slice(1).reverse()].map((e) => makeEdge(e.id, e.kind, mirrorRev(e.curves), e.to, e.from));
   const m = mirror ? -1 : 1;
   return {
-    id: `sleeve${side}`, name: `Sleeve ${side === 'L' ? 'left' : 'right'}`, centre: null, side, edges,
+    id: `sleeve${side}`, name: `Sleeve ${side === 'L' ? 'left' : 'right'}`, kind: 1, wrap: { around: 'arm', side, face: null }, centre: null, side, edges,
     landmarks: { top: [m * top[0], 0], Uf: [m * B2, -CH], Ub: [-m * B2, -CH] },
     levels: { bicep: -CH, hem: -SL },
     centreLine: [[0, -CH + 1.5], [0, -SL]],
@@ -194,7 +205,7 @@ function hoodPiece(side, P, neckFrontLen, neckBackLen) {
   if (mirror) edges = edges.slice().reverse().map((e) => makeEdge(e.id, e.kind, mirrorRev(e.curves), e.to, e.from));
   const m = mirror ? -1 : 1;
   return {
-    id: `hood${side}`, name: `Hood ${side === 'L' ? 'left' : 'right'}`, centre: null, side, edges,
+    id: `hood${side}`, name: `Hood ${side === 'L' ? 'left' : 'right'}`, kind: 2, wrap: { around: 'neck', side, face: null }, centre: null, side, edges,
     landmarks: { neckNotch: [m * nf[3][0], nf[3][1]], back: [m * X, rise], top: [m * T[0], H] },
     levels: { neck: 0, top: H },
     centreLine: [[m * 0.5 * Dm, 2], [m * 0.5 * Dm, H - 4]],
@@ -207,29 +218,7 @@ function hoodPiece(side, P, neckFrontLen, neckBackLen) {
   };
 }
 
-/** Notches as { edge, s (0..1 along the edge), count } plus point / outward normal. */
-function addNotch(piece, edgeId, s, count, label) {
-  const e = piece.edges.find((x) => x.id === edgeId);
-  const { p, tan } = pointAt(e.points, s);
-  (piece.notches ??= []).push({ edge: edgeId, s, count, label, at: p, normal: outward(tan) });
-}
-
-/** Seam allowance outline: each edge offset outward by its allowance, corners mitred. */
-function allowanceOutline(piece, A) {
-  const offs = piece.edges.map((e) => offsetPolyline(e.points, allowanceOf(e.kind, piece.id, A)));
-  const out = [];
-  for (let i = 0; i < offs.length; i++) {
-    const cur = offs[i], nxt = offs[(i + 1) % offs.length];
-    out.push(...cur.slice(1, -1));
-    const corner = piece.edges[i].points.at(-1);
-    const x = lineIntersect(cur.at(-2), cur.at(-1), nxt[0], nxt[1]);
-    if (x && dist(x, corner) < 6) out.push(x); else out.push(cur.at(-1), nxt[0]);
-  }
-  return removeLoops(out);
-}
-
-/** Closed sewn outline (dense) of a piece. */
-export const outlineOf = (piece) => piece.edges.flatMap((e) => e.points.slice(0, -1));
+export { outlineOf };
 
 const SEAM_TYPES = {
   shoulder: { label: 'A', name: 'Shoulder' }, side: { label: 'B', name: 'Side' },
@@ -239,8 +228,20 @@ const SEAM_TYPES = {
   crown: { label: 'H', name: 'Hood crown' },
 };
 
-/** Draft one size: pieces, seams, notches, allowances and the constraint numbers. */
+/**
+ * Draft one size of any registered type: { garment, size, units, params, pieces, seams, checks,
+ * family, anchor, regions } (+ `cap` for tops).
+ */
 export function draftPattern(data, sizeId) {
+  const t = garmentType(data);
+  const d = t.draft(data, sizeId);
+  d.family = t.family;
+  d.anchor = t.anchor;
+  return d;
+}
+
+/** Tee / hoodie: pieces, seams, notches, allowances and the constraint numbers. */
+function draftTop(data, sizeId) {
   const P = resolveParams(data, sizeId);
   const hoodie = Boolean(P.hood);
   const front = bodyPiece('front', P, hoodie), back = bodyPiece('back', P, hoodie);
@@ -288,9 +289,27 @@ export function draftPattern(data, sizeId) {
     pc.outline = outlineOf(pc);
     pc.area = polygonArea(pc.outline);
     pc.allowance = allowanceOutline(pc, P.allowance);
-    for (const e of pc.edges) e.allowance = allowanceOf(e.kind, pc.id, P.allowance);
+    for (const e of pc.edges) e.allowance = allowanceOf(e.kind, pc, P.allowance);
   }
-  return { garment: data.id, size: sizeId, units: 'cm', params: P, cap: { ...cap, ease: P.capEase }, pieces, seams, checks: measure(pieces, seams, P) };
+  return { garment: data.id, size: sizeId, units: 'cm', params: P, cap: { ...cap, ease: P.capEase }, pieces, seams, checks: measure(pieces, seams, P), regions: topRegions(pieces, hoodie) };
+}
+
+/**
+ * Fit regions of a top and the pattern line each is measured on (pattern y, cm; anchor HPS).
+ * measure: 'girth' = sum of the pieces' widths at y; 'edgeLength' = the edge's length (per edge;
+ * `perSide` = one per arm); 'width' = distance between two landmarks; 'length' = vertical distance.
+ */
+function topRegions(pieces, hoodie) {
+  const f = pieces.front;
+  const girth = (label, y, chart) => ({ label, measure: 'girth', y, pieces: ['front', 'back'], chart });
+  return {
+    chest: girth('Chest', f.levels.chest, 'chest'),
+    waist: girth('Waist', f.levels.waist, 'waist'),
+    hem: { label: hoodie ? 'Waistband' : 'Hem', measure: 'edgeLength', edges: [['front', 'hem'], ['back', 'hem']], chart: 'hem' },
+    shoulders: { label: 'Shoulders', measure: 'width', piece: 'back', from: 'SP_L', to: 'SP_R', chart: 'shoulder' },
+    sleeves: { label: hoodie ? 'Cuffs' : 'Sleeves', measure: 'edgeLength', edges: [['sleeveL', 'hem'], ['sleeveR', 'hem']], perSide: true, chart: 'sleeveOpening' },
+    length: { label: 'Length', measure: 'length', piece: 'back', from: 0, to: f.levels.hem, chart: 'length' },
+  };
 }
 
 /** Constraint numbers measured on the drafted geometry (independent of how it was built). */

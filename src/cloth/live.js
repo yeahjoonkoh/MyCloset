@@ -11,7 +11,7 @@
 // Robustness: teleport (re-skin the current local shape onto a new pose) on seek / jumps, bounded
 // catch-up, sleep when settled on a still pose, watchdog with reset and fall back.
 
-import { solveDistances, syncWelded, bendForces } from './solver.js';
+import { solveDistances, syncWelded, bendForces, wasmSubarray, forgetCompliance } from './solver.js';
 import { edgeFields } from './fields.js';
 import { FAR } from './collider.js';
 import { ClusterSet, boneRemap, blend, invert34, xform, lerpPose, identityPose } from './clusters.js';
@@ -20,6 +20,8 @@ import { makeSelfCollision } from './selfcollide.js';
 export const LIVE = {
   fps: 60, substeps: 12, ladder: [12, 10], budgetMs: 9, // ladder floor 10: at 8 / 6 substeps long sleeves tore in fast arm motion (dance -> arm raise: x2.8 / x5.4); a slow machine drops time (maxCatchUp) instead
   selfEvery: 3,         // substeps between self-collision passes
+  triSelf: null, // a bottom: point-triangle cloth contact (selfcollide.js makeTriangleContact, { h, every }); off: ~1.3 ms a substep
+  stretchIters: 1,      // Gauss-Seidel passes over the stretch constraints per substep
   maxCatchUp: 8,        // frames simulated per pose message at most
   maxBehind: 2,         // s the cloth's time may lag the body's before the pose is taken as a jump
   discoverEvery: 8,     // substeps between collider discoveries
@@ -44,6 +46,8 @@ export const LIVE = {
   // pass x1.6 for a frame (tight sizes, dance); they recover by themselves and must not trip it
   wd: { grace: 20, stretch: 2, stretchCount: 60, blowup: 8, deepCm: 2.5, deepCount: 25, speed: 600, window: 8, maxTrips: 3 },
 };
+// a bottom (collider legs 'split'): defaults over LIVE (see the constructor)
+export const BOTTOM = { stretchIters: 2, stretchOrder: 'hem', bandPass: { cm: 12, iters: 3 }, smoothPose: true };
 const HIST = 32; // poses kept (see LiveSim.H)
 const LEGS = { LeftUpLeg: 'Hips', RightUpLeg: 'Hips', LeftLeg: 'Hips', RightLeg: 'Hips' };
 
@@ -59,8 +63,20 @@ export class LiveSim {
     this.P = { ...LIVE, ...opt, wd: { ...LIVE.wd, ...opt.wd } };
     const c = (this.c = job.D.cloth);
     if (opt.thickness === undefined) this.P.thickness = Math.max(LIVE.thickness, c.P.thickness + 0.15); // thick fabric: larger skin offset
-    this.self = this.P.G ? makeSelfCollision(c, this.P.G, { every: this.P.selfEvery }) : job.D.self;
     this.coll = collider;
+    // a bottom: vertex-triangle cloth contact too (selfcollide.js makeTriangleContact: trouser folds at the hip
+    // and behind the knee went through themselves and showed their inside)
+    const bottom = collider.C?.legs === 'split';
+    const tri = this.P.triSelf !== undefined ? this.P.triSelf : bottom ? LIVE.triSelf : null;
+    this.self = this.P.G ? makeSelfCollision(c, this.P.G, { every: this.P.selfEvery, tri }) : job.D.self;
+    // ... run after the body contact, as the last position change of the substep: the body contact puts every
+    // particle within `thickness` of the skin at that offset, so where two layers lie on the skin (a fold in
+    // the hip crease, behind the knee, between the thighs) it pushed the outer one to the inner one's offset
+    // and through it (thousands of new edge-face crossings per frame, undone and redone each substep). The
+    // cloth contact after it puts the outer layer back on top; the next substep's body contact then meets
+    // the layers in order.
+    this.selfLast = Boolean(tri) && this.P.selfLast !== false;
+    this.foldEnd = bottom && this.P.foldEnd === true; // opt-in: measured no net gain (WP26c)
     // the scaled bending compliance lives next to the cloth's arrays (WebAssembly memory when homed)
     this.bendComp = c.bendCompLive && c.bendCompLive.length === c.bendComp.length ? c.bendCompLive : new Float64Array(c.bendComp.length);
     for (let i = 0; i < c.bendComp.length; i++) this.bendComp[i] = c.bendComp[i] * this.P.bendScale;
@@ -99,7 +115,28 @@ export class LiveSim {
     // the fingers and the edge of the hand are thinner than the cloth's 2 cm triangles: they passed
     // between particles that were all outside them, and the cuff closed round the palm with the thumb
     // through the fabric and slid on over the hand (2026-12-04, hoodie M: sleeve end 12 cm past the wrist).
-    const pref = vk ? Int8Array.from({ length: n }, (_, i) => (vk[i] === 1 ? armPart(i) : 0)) : null;
+    // a bottom's leg panels (kind 3): below the crotch line of the pattern their own leg's thigh (3 / 4) or
+    // shin (7 / 8: nearer the knee -> ankle segment than the hip -> knee one at rest; collider LEG_PARTS),
+    // above it (pelvis, seat, waistband) the torso. The own part is searched first, wins the carry in a
+    // pinch (the inseam between two thighs that press together: both layers are held between the thighs,
+    // each carried by its own leg) and decides the carrier below.
+    const G = this.P.G, legs = this.P.legs, split = collider.C?.legs === 'split';
+    const legBone = names.map((nm) => /^(Left|Right)(UpLeg|Leg|Foot|ToeBase)$/.test(nm));
+    const legPart = (i) => {
+      const pc = G.pattern.pieces[G.mesh.pieceOrder[G.mesh.vertexPiece[i]]];
+      if (!split || pc?.wrap?.around !== 'leg') return 0;
+      // on the leg: below the crotch line, or bound mostly to the leg bones (the front of the thigh up to
+      // the hip crease lies above the crotch line: carried by the torso, the rising thigh shoved it up
+      // into the crease as a lip, the cloth's inside showing, in the run)
+      let lw = 0;
+      for (let q = 0; q < 4; q++) if (legBone[bind.SI[4 * i + q]]) lw += bind.SW[4 * i + q];
+      if (!(G.mesh.vertices[2 * i + 1] < pc.levels.crotch) && !(lw > 0.5)) return 0;
+      const s = pc.wrap.side === 'L' ? 0 : 1, Lg = legs?.[s];
+      if (Lg?.hip && Lg?.knee && Lg?.ankle) { const p = [u0x[3 * i], u0x[3 * i + 1], u0x[3 * i + 2]]; if (segD(p, Lg.knee, Lg.ankle) < segD(p, Lg.hip, Lg.knee)) return 7 + s; }
+      return 3 + s;
+    };
+    const pref = vk ? Int8Array.from({ length: n }, (_, i) => (vk[i] === 1 ? armPart(i) : vk[i] === 3 ? legPart(i) : 0)) : null;
+    this.pref = pref;
     const mid = [], hemD = this.P.G ? edgeFields(this.P.G) : null; // (fields: [neckline, sleeve hem, body hem, seam] distance per vertex, cm)
     if (pref && this.P.midpoints) for (let e = 0; e < c.edges.length; e += 2) { const a = c.edges[e], b = c.edges[e + 1]; if (pref[a] >= 5 && pref[a] === pref[b] && c.w[a] + c.w[b] > 0 && (!hemD || Math.min(hemD[4 * a + 1], hemD[4 * b + 1]) < this.P.midReach)) mid.push(a, b); }
     const m = mid.length / 2, ne = n + m;
@@ -108,9 +145,51 @@ export class LiveSim {
     const ext = (A, f) => { if (!A || !m) return A; const o = new A.constructor(ne); o.set(A); for (let j = 0; j < m; j++) o[n + j] = f(mid[2 * j]); return o; };
     collider.attach(ne, ext(pref, (a) => pref[a]), ext(vk ? Int8Array.from({ length: n }, (_, i) => (vk[i] === 2 ? 0 : -1)) : null, () => -1), ext(junction, () => 0));
     this.u0 = Float32Array.from(this.P.u0 ?? c.x); // the settled drape = local shape at the rest pose
+    // the floor (a bottom: long trousers reach it; drape.js sets cloth.floorY): world y, the body's feet stand on it
+    this.floorY = split && Number.isFinite(c.floorY) ? c.floorY : null;
+    // a bottom: BOTTOM over LIVE (WP26d). Twill trousers hang ~100 cm of heavy (260 g/m^2) cloth from the
+    // waistband; with one stretch pass per substep the hanging legs bounced on the band like a spring and
+    // walked it down the hips. What holds the band up is friction, and friction is limited by the normal
+    // push of the band's hoop tension on the hips; with the edges in pattern order the hanging legs' passes
+    // came last and pulled the band slack again just before the body contact (measured: pelvis-frame top
+    // edge -1.2 cm in 6 s walk, -3.6 cm in the run, back -6.4, 163/68 M; still going). Now:
+    //   stretchOrder 'hem'  edges (and bending wings, hinges) solved from the leg hems up to the band, so the
+    //                       band's own constraints are the last ones before the contact (also ~10 % faster:
+    //                       neighbouring constraints neighbours in memory)
+    //   bandPass {cm, iters} the edges within cm of the waist edge get iters more passes: the band's hoop
+    //                       tension is converged when the contact and its friction see it
+    //   stretchIters 2      passes over all edges (3: +1.3 ms/frame for -0.24 % leg p90 stretch)
+    //   smoothPose          the body pose between recorded poses on a C1 curve (hermitePose): linear between
+    //                       30 Hz keys put +-7-8 g spikes into the pelvis's acceleration, each a jolt of
+    //                       the hanging legs on the band
+    // With them: top edge +0.06 cm after 6 s walk, -0.09 cm after 6 s run.
+    if (split) for (const [k, v] of Object.entries(BOTTOM)) if (opt[k] === undefined) this.P[k] = v;
+    if (split && hemD && this.P.stretchOrder) {
+      reorderEdges(c, hemD, this.P.stretchOrder);
+      for (let i = 0; i < c.bendComp.length; i++) this.bendComp[i] = c.bendComp[i] * this.P.bendScale; // (re-ordered with the wing distances)
+      forgetCompliance(this.bendComp);
+    }
+    // (opt bandPass { cm, iters }, with stretchOrder 'hem': the edges within cm of the waist edge, the tail of the
+    // re-ordered list, get iters more passes just before the body contact)
+    if (split && hemD && this.P.bandPass) {
+      const E = c.edges, cm = this.P.bandPass.cm, near = (k) => Math.min(hemD[4 * E[2 * k] + 2], hemD[4 * E[2 * k + 1] + 2]) < cm;
+      const sub = (k0, k1) => ({ E: wasmSubarray(E, 2 * k0, 2 * k1), R: wasmSubarray(c.edgeRest, k0, k1), C: c.edgeComp ? wasmSubarray(c.edgeComp, k0, k1) : null });
+      const m0 = c.edgeRest.length;
+      let range = null;
+      if (this.P.stretchOrder === 'hem') { let k0 = m0; while (k0 > 0 && near(k0 - 1)) k0--; range = sub(k0, m0); }
+      else if (this.P.stretchOrder === 'waist') { let k1 = 0; while (k1 < m0 && near(k1)) k1++; range = sub(0, k1); }
+      else { const ks = []; for (let k = 0; k < m0; k++) if (near(k)) ks.push(k); range = { E: Int32Array.from(ks.flatMap((k) => [E[2 * k], E[2 * k + 1]])), R: Float64Array.from(ks, (k) => c.edgeRest[k]), C: c.edgeComp ? Float64Array.from(ks, (k) => c.edgeComp[k]) : null }; }
+      this.band = { ...range, iters: this.P.bandPass.iters ?? 1 };
+    }
+    if (this.floorY !== null) this.floorPen = new Float64Array(n);
     this.car = new ClusterSet();
-    const remap = boneRemap(names, LEGS);
-    this.carId = Int32Array.from({ length: n }, (_, i) => this.car.add(bind.SI, bind.SW, 4 * i, remap));
+    // carrier: a top's (and a bottom's pelvis part) with the legs moved to the hips, so a hem over the
+    // thighs is not dragged along by them; a trouser leg (below the crotch) is ON the leg: its own skin
+    // weights (feet kept). With the hips as its carrier the damping pulled every trouser leg back towards
+    // the pelvis's motion (1.5 / s x the leg's speed: up to ~500 cm/s^2 in the run), a force no real
+    // trouser leg feels, and the shin had to push the cloth through it.
+    const remap = boneRemap(names, LEGS), remapLeg = boneRemap(names, {}, { feet: true });
+    this.carId = Int32Array.from({ length: n }, (_, i) => this.car.add(bind.SI, bind.SW, 4 * i, pref && pref[i] >= 3 && pref[i] !== 5 && pref[i] !== 6 ? remapLeg : remap));
     this.car.finalize();
     this.PA = new Float64Array(12 * nb); this.PB = new Float64Array(12 * nb); this.Pc = new Float64Array(12 * nb);
     this.TA = 0; this.TB = 0; this.T = 0;
@@ -161,6 +240,15 @@ export class LiveSim {
     return out;
   }
 
+  /** Local (rest space) position of vertex i at the current pose into out[0..2] (QA). */
+  localizeOne(i, out) {
+    const { c, SI, SW, Pc, M } = this, x = c.x;
+    blend(Pc, SI, SW, 4 * i, 4, M, 0);
+    invert34(M, 0, M, 12);
+    xform(M, 12, x[3 * i], x[3 * i + 1], x[3 * i + 2], out, 0);
+    return out;
+  }
+
   /**
    * Put the cloth at the settled rest drape on the rest pose (where it is exact) and simulate a
    * short move to pose B (`frames` frames): start, recovery. The cloth is never placed onto a
@@ -172,6 +260,7 @@ export class LiveSim {
     identityPose(this.nb, this.Pc);
     for (let i = 0; i < 3 * this.n; i++) c.x[i] = this.u0[i];
     c.p.set(c.x); c.v.fill(0);
+    this.self.reset?.(); // (the triangle contact's side memory: the settled drape)
     this.car.update(this.Pc, true);
     this.coll.setPose(this.Pc, true);
     this._discover();
@@ -259,14 +348,15 @@ export class LiveSim {
   }
 
   /** Body pose at time t from the history (linear between the two recorded poses around t) into Pc. */
-  _poseAt(t) {
+  _poseAt(t, out = this.Pc, jiggle = true) {
     const H = this.H;
     let k = H.length - 1;
     while (k > 0 && H[k - 1].T >= t) k--;
     const b = H[k], a = H[Math.max(0, k - 1)];
     const u = b.T > a.T ? Math.min(1, Math.max(0, (t - a.T) / (b.T - a.T))) : 1;
-    lerpPose(a.P, b.P, u, this.Pc);
-    for (let q = 0; q < 27; q++) this.Jc[q] = a.J[q] + u * (b.J[q] - a.J[q]); // soft-tissue offsets of that moment
+    if (this.P.smoothPose && u > 0 && u < 1 && k >= 2) hermitePose(H[k - 2], a, b, u, out);
+    else lerpPose(a.P, b.P, u, out);
+    if (jiggle) for (let q = 0; q < 27; q++) this.Jc[q] = a.J[q] + u * (b.J[q] - a.J[q]); // soft-tissue offsets of that moment
   }
 
   /**
@@ -296,7 +386,7 @@ export class LiveSim {
    * collider.js setFold). Only the thigh pairs: in the armpit the two skins are moved INTO the body and
    * the cloth is already held on their interface.
    */
-  _fold() {
+  _fold(Bend = null) {
     const F = this.P.fold;
     if (!F || !this.coll.B) return;
     if (!this.foldD) {
@@ -312,9 +402,27 @@ export class LiveSim {
       this.coll.setFold(this.foldD, box);
     }
     this.foldA.set(this.foldB);
-    F.compute(this.coll.B, this.foldOut);
+    F.compute(Bend ?? this.coll.B, this.foldOut);
     const L = this.foldLegs;
     for (let q = 0; q < L.length; q++) { const o = 3 * L[q]; this.foldB[3 * q] = this.foldOut[o]; this.foldB[3 * q + 1] = this.foldOut[o + 1]; this.foldB[3 * q + 2] = this.foldOut[o + 2]; }
+  }
+
+  /**
+   * _fold for the pose at time t (the end of the frame). The corrective's thigh/torso search runs on the
+   * collider's clusters, so they are put in that pose for it and then given back exactly as they were
+   * (their previous-pose copy is the body's velocity for the friction and must not see the jump).
+   */
+  _foldEnd(t) {
+    const K = this.coll.clusters, B0 = this.coll.B;
+    if (!this.Pend) { this.Pend = new Float64Array(this.Pc.length); this.foldSave = [K.M, K.Mi, K.Mp, K.Mpi].map((a) => new Float64Array(a.length)); }
+    if (this.blending || this.H.length < 2) { const a = this.TB > this.TA ? Math.min(1, Math.max(0, (t - this.TA) / (this.TB - this.TA))) : 1; lerpPose(this.PA, this.PB, a, this.Pend); }
+    else this._poseAt(t, this.Pend, false);
+    const S = this.foldSave, A = [K.M, K.Mi, K.Mp, K.Mpi];
+    for (let k = 0; k < 4; k++) S[k].set(A[k]);
+    this.coll.setPose(this.Pend, true);
+    this._fold(this.Pend);
+    for (let k = 0; k < 4; k++) A[k].set(S[k]);
+    this.coll.B = B0;
   }
 
   /** The corrective at fraction u of the frame: it moves with the skin, not in one jump per frame. */
@@ -330,7 +438,11 @@ export class LiveSim {
 
   _frame(dtF) {
     const S = this.substeps, dt = dtF / S, P = this.P;
-    this._fold();
+    // a bottom: the corrective of the pose at the END of this frame, ramped from the one at its start. (The
+    // corrective of the frame's start pose, ramped from the frame before, is one frame late: the drawn skin at
+    // the hips moves up to 1-2 cm in a frame there, and the cloth was tested against last frame's skin.)
+    if (this.foldEnd && this.P.fold && this.coll.B) this._foldEnd(this.T + dtF);
+    else this._fold();
     for (let s = 0; s < S; s++) {
       const t = this.T + ((s + 1) / S) * dtF;
       if (this.blending || this.H.length < 2) {
@@ -371,10 +483,11 @@ export class LiveSim {
       v[ix] *= kv; v[ix + 1] *= kv; v[ix + 2] *= kv;
       x[ix] += v[ix] * dt; x[ix + 1] += v[ix + 1] * dt; x[ix + 2] += v[ix + 2] * dt;
     }
-    solveDistances(x, w, c.edges, c.edgeRest, c.P.stretch, c.edgeComp, dt2);
+    for (let k = 0; k < P.stretchIters; k++) solveDistances(x, w, c.edges, c.edgeRest, c.P.stretch, c.edgeComp, dt2);
+    if (this.band) for (let k = 0; k < this.band.iters; k++) solveDistances(x, w, this.band.E, this.band.R, c.P.stretch, this.band.C, dt2);
     solveDistances(x, w, c.bends, c.bendRest, 0, this.bendComp, dt2);
     solveDistances(x, w, c.seamBends, c.seamBendRest, c.P.seamBend * P.bendScale, null, dt2);
-    c.selfPrev = p; this.self(c);
+    c.selfPrev = p; if (!this.selfLast) this.self(c);
     if (this.mid.length) {
       const xe = this.xe, E = this.mid, m = E.length / 2, ct = this.coll.contact;
       this._ext(x, xe); this._ext(p, this.pe);
@@ -393,6 +506,8 @@ export class LiveSim {
       }
       x.set(xe.subarray(0, 3 * n));
     } else this.coll.project(x, p, w, P.thickness, P.staticFriction, dt);
+    if (this.floorY !== null) this._floor(x, p, w, P.staticFriction);
+    if (this.selfLast) this.self(c); // (a bottom: after the body contact, see the constructor)
     const vmax = P.maxRelSpeed;
     const far = this.coll.far, skipN = this.coll.skipN, skipCm = 0.5 * (FAR - P.thickness);
     let rel = 0, relSum = 0;
@@ -408,6 +523,35 @@ export class LiveSim {
     }
     this._rel = Math.sqrt(rel); this._relMean = relSum / n;
     this.coll.friction(v, dt, P.friction);
+    if (this.floorY !== null) this._floorFriction(v, dt, P.friction);
+  }
+
+  /** The floor (still): push up to the fabric's skin offset, position friction mu x depth (as solver.js floorContact). */
+  _floor(x, p, w, mu) {
+    const y0 = this.floorY + this.c.P.thickness, fp = this.floorPen;
+    for (let i = 0; i < this.n; i++) {
+      const ix = 3 * i;
+      fp[i] = 0;
+      if (w[i] === 0 || x[ix + 1] >= y0) continue;
+      const pen = y0 - x[ix + 1];
+      x[ix + 1] = y0; fp[i] = pen;
+      const tx = x[ix] - p[ix], tz = x[ix + 2] - p[ix + 2], tl = Math.sqrt(tx * tx + tz * tz);
+      if (tl > 1e-12) { const k = Math.min(1, (mu * pen) / tl); x[ix] -= k * tx; x[ix + 2] -= k * tz; }
+    }
+  }
+
+  /** Floor contact velocities: no restitution, Coulomb friction against the still floor. */
+  _floorFriction(v, dt, mu) {
+    const fp = this.floorPen;
+    for (let i = 0; i < this.n; i++) {
+      if (!(fp[i] > 0)) continue;
+      const ix = 3 * i;
+      v[ix + 1] = 0; // (the push-out does not throw it up, as collider.js friction)
+      const tl = Math.sqrt(v[ix] * v[ix] + v[ix + 2] * v[ix + 2]);
+      if (tl < 1e-12) continue;
+      const k = Math.min(1, (mu * fp[i]) / dt / tl);
+      v[ix] -= k * v[ix]; v[ix + 2] -= k * v[ix + 2];
+    }
   }
 
   /** Positions + edge midpoints (the collider's samples). */
@@ -477,6 +621,57 @@ export class LiveSim {
     return { simMs: st.ms, simMsEma: st.msEma, substeps: this.substeps, steps: st.steps, maxPenetrationCm: Math.max(0, -st.minD), minDistCm: st.minD,
       inside: st.inside, deep: st.deep, maxEdgeStretch: st.maxEdge - 1, maxEdgeAt: this.edgeAt, edgesOver: st.over, maxRelSpeed: st.maxRel, meanRelSpeed: this._relMean ?? 0, trips: this.trips, lastTrip: this.lastTrip,
       failed: this.failed, asleep: this.asleep, frames: this.frames, T: this.T, hemMean: Array.from(this.hemMean), hemMax: this.hemMax };
+  }
+}
+
+/**
+ * Pose between the recorded poses a and b at fraction u on a C1 curve (cubic Hermite): through both
+ * poses, the velocity at a = the mean velocity a0 -> a (the end velocity of the previous segment), at
+ * b = the mean velocity a -> b. Causal (no later pose is needed) and the body's velocity is continuous
+ * from one recorded pose to the next. The rotation part re-orthonormalised as lerpPose does.
+ */
+function hermitePose(a0, a, b, u, out) {
+  const D = b.T - a.T, u2 = u * u, u3 = u2 * u;
+  const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+  const ta = a.T > a0.T ? D / (a.T - a0.T) : 0, A0 = a0.P, PA = a.P, PB = b.P;
+  for (let i = 0; i < out.length; i++) {
+    const sb = PB[i] - PA[i], ma = ta ? ta * (PA[i] - A0[i]) : sb;
+    out[i] = h00 * PA[i] + h10 * ma + h01 * PB[i] + h11 * sb;
+  }
+  for (let o = 0; o < out.length; o += 12) {
+    let l = Math.hypot(out[o], out[o + 4], out[o + 8]);
+    if (!(l > 1e-9)) continue;
+    out[o] /= l; out[o + 4] /= l; out[o + 8] /= l;
+    const d = out[o] * out[o + 1] + out[o + 4] * out[o + 5] + out[o + 8] * out[o + 9];
+    out[o + 1] -= d * out[o]; out[o + 5] -= d * out[o + 4]; out[o + 9] -= d * out[o + 8];
+    l = Math.hypot(out[o + 1], out[o + 5], out[o + 9]) || 1;
+    out[o + 1] /= l; out[o + 5] /= l; out[o + 9] /= l;
+    out[o + 2] = out[o + 4] * out[o + 9] - out[o + 8] * out[o + 5];
+    out[o + 6] = out[o + 8] * out[o + 1] - out[o] * out[o + 9];
+    out[o + 10] = out[o] * out[o + 5] - out[o + 4] * out[o + 1];
+  }
+}
+
+/**
+ * Re-order a bottom's constraints in place by the distance of their nearest vertex from the waist edge (fields
+ * slot 2): 'hem' = from the leg hems up to the waistband (the band's edges are solved last before the body
+ * contact), 'waist' = the reverse. Stretch edges, the bending wing distances and the isometric hinges; also
+ * neighbouring constraints in memory (the Gauss-Seidel passes run ~10 % faster).
+ */
+function reorderEdges(c, F, order) {
+  const perm = (m, key) => Array.from({ length: m }, (_, k) => k).sort((a, b) => (order === 'hem' ? key[b] - key[a] : key[a] - key[b]) || a - b);
+  const pairs = (E, R, C) => {
+    const m = R.length, key = Float64Array.from({ length: m }, (_, k) => Math.min(F[4 * E[2 * k] + 2], F[4 * E[2 * k + 1] + 2]));
+    const E0 = Int32Array.from(E), R0 = Float64Array.from(R), C0 = C ? Float64Array.from(C) : null;
+    perm(m, key).forEach((k, j) => { E[2 * j] = E0[2 * k]; E[2 * j + 1] = E0[2 * k + 1]; R[j] = R0[k]; if (C) C[j] = C0[k]; });
+    forgetCompliance(C);
+  };
+  pairs(c.edges, c.edgeRest, c.edgeComp);
+  pairs(c.bends, c.bendRest, c.bendComp);
+  if (c.isoC.length) {
+    const I = c.isoI, K = c.isoK, Cc = c.isoC, m = Cc.length, key = Float64Array.from({ length: m }, (_, h) => Math.min(F[4 * I[4 * h] + 2], F[4 * I[4 * h + 1] + 2], F[4 * I[4 * h + 2] + 2], F[4 * I[4 * h + 3] + 2]));
+    const I0 = Int32Array.from(I), K0 = Float64Array.from(K), C0 = Float64Array.from(Cc);
+    perm(m, key).forEach((h, j) => { for (let q = 0; q < 4; q++) { I[4 * j + q] = I0[4 * h + q]; K[4 * j + q] = K0[4 * h + q]; } Cc[j] = C0[h]; });
   }
 }
 

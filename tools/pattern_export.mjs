@@ -1,5 +1,6 @@
-// Export the T-shirt sewing pattern from node (WP19), same code as the page's "Export SVG".
-//   node tools/pattern_export.mjs <size> <out.svg> [--mesh[=h]] [--compare] [--no-allowance] [--u=<cm per px>] [--json=<garment.json>]
+// Export a garment's sewing pattern from node (WP19 / WP24), same code as the page's "Export SVG".
+//   node tools/pattern_export.mjs <size> <out.svg> [--garment=<id or path>] [--mesh[=h]] [--compare] [--no-allowance] [--u=<cm per px>] [--json=<garment.json>]
+// --garment: a file in public/garments/ by id (e.g. pants-straight) or a path to a garment JSON (default tshirt).
 // --u: annotation scale (default 0.075 = export; e.g. 0.18 reproduces the on-screen sheet).
 // --json writes the step-2 garment structure (pieces, vertices, triangles, seams as index pairs).
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,8 @@ const { patternSvg } = await mod('patternSvg.js');
 const [size = 'M', out = `pattern-${size}.svg`, ...flags] = process.argv.slice(2);
 const flag = (k) => flags.find((x) => x === `--${k}` || x.startsWith(`--${k}=`));
 const val = (k, d) => { const x = flag(k); return x?.includes('=') ? x.split('=')[1] : d; };
-const data = JSON.parse(readFileSync(`${root}/public/garments/tshirt.json`));
+const gArg = val('garment', 'tshirt');
+const data = JSON.parse(readFileSync(gArg.includes('/') || gArg.endsWith('.json') ? gArg : `${root}/public/garments/${gArg}.json`));
 const h = Number(val('mesh', data.pattern.mesh.target)) || data.pattern.mesh.target;
 const g = flag('mesh') || flag('json') ? buildGarmentPattern(data, size, { h }) : null;
 const { svg } = patternSvg(draftAll(data), size, {

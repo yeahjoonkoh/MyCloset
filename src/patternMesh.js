@@ -5,7 +5,7 @@
 // passes, Delaunay (delaunay.js), triangles outside the sewn outline dropped. Rest positions are the
 // 2D pattern coordinates in cm.
 
-import { draftPattern, pieceIds, pieceKind } from './pattern.js';
+import { draftPattern, pieceIds } from './pattern.js';
 import { delaunay } from './delaunay.js';
 import { resample, pointInPolygon, polyDist } from './patternGeom.js';
 
@@ -153,7 +153,7 @@ export function buildGarmentPattern(data, sizeId, opt = {}) {
     garment: data.id, size: sizeId, units: 'cm', h, pattern,
     mesh: {
       pieces, offsets, pieceOrder: PIECE_IDS, vertexCount: total, vertices, vertexPiece: piece,
-      vertexKind: Uint8Array.from(piece, (k) => pieceKind(PIECE_IDS[k])), // 0 body, 1 sleeve, 2 hood
+      vertexKind: Uint8Array.from(piece, (k) => pattern.pieces[PIECE_IDS[k]].kind), // 0 torso body, 1 sleeve, 2 hood, 3 leg panel
       triangles: Int32Array.from(tris), seams,
     },
     placement: Object.fromEntries(PIECE_IDS.map((id) => [id, pattern.pieces[id].placement])),

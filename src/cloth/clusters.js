@@ -78,8 +78,9 @@ export function identityPose(nb, out = new Float64Array(12 * nb)) {
 /**
  * Bone remap by name: finger bones -> their hand, foot / toe -> shin; `extra` maps names to names
  * (e.g. { LeftUpLeg: 'Hips' }) applied after that. Returns Int32Array bone -> target bone.
+ * fingers: see below; feet: keep Foot / ToeBase as bones of their own.
  */
-export function boneRemap(names, extra = {}, { fingers = false } = {}) {
+export function boneRemap(names, extra = {}, { fingers = false, feet = false } = {}) {
   const at = new Map(names.map((n, i) => [n, i]));
   return Int32Array.from(names, (n, i) => {
     let t = n;
@@ -88,7 +89,7 @@ export function boneRemap(names, extra = {}, { fingers = false } = {}) {
     // fingers are one block that bends at the knuckles (Middle1) and at the middle joints (Middle2)
     if (hand && fingers === 'mitt') { const f = /^(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)(\d)$/.exec(n); t = !f || f[2] === 'Thumb' ? `${hand[1]}Hand` : `${f[1]}HandMiddle${f[3] === '1' ? 1 : 2}`; }
     else if (hand && !fingers) t = `${hand[1]}Hand`;
-    else if (/^(Left|Right)(Foot|ToeBase)$/.test(n)) t = `${n.startsWith('Left') ? 'Left' : 'Right'}Leg`;
+    else if (!feet && /^(Left|Right)(Foot|ToeBase)$/.test(n)) t = `${n.startsWith('Left') ? 'Left' : 'Right'}Leg`; // feet: true keeps the foot and toe bones (a bottom's collider: trouser hems lie on the feet)
     if (extra[t]) t = extra[t];
     return at.get(t) ?? i;
   });

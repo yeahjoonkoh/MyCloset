@@ -18,7 +18,7 @@
 // one message in flight and the poses never queue up.
 
 import { DrapeJob } from './job.js';
-import { Collider } from './collider.js';
+import { Collider, colliderOptions } from './collider.js';
 import { LiveSim } from './live.js';
 import { LiveFit } from './liveFit.js';
 import { SkinFold } from './fold.js';
@@ -75,16 +75,18 @@ function liveStart(m) {
   if (!last || last.id !== m.job) { self.postMessage({ type: 'live-error', job: m.job, message: 'no settled drape' }); return; }
   const t0 = performance.now();
   const job = last.job, body = job.req.body;
-  let coll = colliders.get(body.key);
+  // a top and a bottom on the same body have different collision triangles and collider layouts (colliderOptions)
+  const copt = colliderOptions(job.D.G), ckey = `${body.key}|${copt.legs ?? ''}|${body.tris.length}`;
+  let coll = colliders.get(ckey);
   if (!coll) {
-    coll = new Collider(body, m.skin, m.names, m.heads, { sdf: job.D.sdf });
-    colliders.set(body.key, coll);
+    coll = new Collider(body, m.skin, m.names, m.heads, { sdf: job.D.sdf, ...copt });
+    colliders.set(ckey, coll);
     while (colliders.size > 2) colliders.delete(colliders.keys().next().value);
   }
   if (m.soft) coll.setSoft({ w: m.soft.w, arm: m.soft.arm, x: Float32Array.from({ length: body.pos.length / 3 }, (_, v) => body.pos[3 * v]) });
-  const F = job.mesh.fields, hem = [];
-  for (let i = 0; i < job.D.cloth.n; i++) if (F[4 * i + 2] < 1 && job.D.cloth.rep[i] === i) hem.push(i);
-  const sim = new LiveSim(job, coll, { SI: m.SI, SW: m.SW }, m.names, { ...m.opt, fold: new SkinFold(coll, body.pos, m.skin, m.names, m.heads), u0: last.x0, G: job.D.G, hem: Int32Array.from(hem), arms: body.B.arm });
+  const F = job.mesh.fields, hem = [], slot = job.D.G.pattern.family === 'bottom' ? 1 : 2; // QA hem: a top's body hem, a bottom's leg hems
+  for (let i = 0; i < job.D.cloth.n; i++) if (F[4 * i + slot] < 1 && job.D.cloth.rep[i] === i) hem.push(i);
+  const sim = new LiveSim(job, coll, { SI: m.SI, SW: m.SW }, m.names, { ...m.opt, fold: new SkinFold(coll, body.pos, m.skin, m.names, m.heads), u0: last.x0, G: job.D.G, hem: Int32Array.from(hem), arms: body.B.arm, legs: body.B.leg });
   const fit = new LiveFit(job.D.cloth, freeEdgeDist(job.mesh.fields, job.D.cloth.n), body.pos, m.skin);
   if (m.opt?.adapt !== undefined) sim.adapt = Boolean(m.opt.adapt);
   live = { id: m.job, sim, fit, frames: 0, nb: body.pos.length / 3, pool: [] };

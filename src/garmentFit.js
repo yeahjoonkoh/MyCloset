@@ -263,6 +263,7 @@ export function regionFit(garment, spec, body) {
  * `fits` = { sizeId: regionFit(...) } in size order. Returns { size, reason, limiting }.
  */
 export function recommendSize(garment, fits) {
+  if (isBottom(garment)) return recommendBottom(garment, fits);
   const rule = garment.fit.recommend.minEase;
   const ids = garment.sizes.map((s) => s.id);
   const failing = (f) => Object.entries(rule).filter(([r, min]) => f[r] && f[r].ease < min).map(([r, min]) => ({ region: r, ease: f[r].ease, min }));
@@ -292,3 +293,136 @@ function describe(w) {
 }
 
 export { signed as formatSigned };
+
+// ---- Lower-body garments (pattern family 'bottom': pants, shorts; WP26b) ----
+
+/** Garment types that are worn on the lower body (mirrors pattern.js GARMENT_TYPES[type].family). */
+export const BOTTOM_TYPES = ['pants', 'shorts'];
+export const isBottom = (garment) => BOTTOM_TYPES.includes(garment?.type);
+
+/** Fit regions of a bottom, in readout order. */
+export const BOTTOM_REGIONS = ['waist', 'hip', 'thigh', 'knee', 'legOpening', 'length'];
+
+/**
+ * An elastic waistband: relaxed band g, body waist b where the band sits, stretch limit s (fraction).
+ * It fits while g <= b <= g (1 + s): it grips without pinching. As eases (cm, g - b):
+ *   too tight  b > g (1 + s)             (ease < -s g)
+ *   snug       stretched more than 75 % of the limit
+ *   regular    stretched 2 % of g or more
+ *   loose      between 2 % stretched and 4 % larger than the body (barely grips, held by friction)
+ *   oversized  more than 4 % larger than the body: nothing holds it up, it slides to the hips
+ */
+export function elasticThresholds(g, s) {
+  return { snug: -s * g, regular: -0.75 * s * g, loose: -0.02 * g, oversized: 0.04 * g };
+}
+
+/**
+ * The elastic waistband of a bottom: garment.fit.elasticWaist = { stretchLimit } (fraction the band
+ * may be stretched on the body and still read as a fit), else, for a pattern with an elastic
+ * waistband (pattern.waistband.elastic), a 30 % limit; null for a fixed waistband.
+ */
+export function elasticWaist(garment) {
+  if (garment.fit?.elasticWaist) return { stretchLimit: 0.3, ...garment.fit.elasticWaist };
+  return garment.pattern?.waistband?.elastic ? { stretchLimit: 0.3 } : null;
+}
+
+/** Thresholds of a bottom's region (the elastic waist from its stretch limit, else as regionThresholds). */
+export function bottomThresholds(garment, region, g) {
+  const ew = region === 'waist' ? elasticWaist(garment) : null;
+  if (ew) return elasticThresholds(g, ew.stretchLimit);
+  return regionThresholds(garment, region, g);
+}
+
+/**
+ * Per-region ease of a bottom for one size. spec = sizeSpec(); body (cm) = { waist (girth where the
+ * waistband sits), hip, thigh, knee (girth at the garment's knee line), legOpening (what the hem has to
+ * pass / sit round), inseamIdeal (the inseam that puts the hem at the garment's ideal height) }.
+ * Returns { region: { ease, index, verdict, garment, body, fit, extra? } } (as regionFit); the waist's
+ * extra = { stretch (fraction the band is stretched on the body), limit }.
+ */
+export function regionFitBottom(garment, spec, body) {
+  const pairs = {
+    waist: [spec.waist, body.waist], hip: [spec.hip, body.hip], thigh: [spec.thigh, body.thigh],
+    knee: [spec.knee, body.knee], legOpening: [spec.legOpening, body.legOpening], length: [spec.inseam, body.inseamIdeal],
+  };
+  const out = {};
+  for (const [region, [g, b]] of Object.entries(pairs)) {
+    if (!Number.isFinite(g) || !Number.isFinite(b) || !garment.fit.regions[region]) continue;
+    const ease = g - b;
+    const t = bottomThresholds(garment, region, g);
+    const index = verdictIndex(ease, t);
+    const f = { ease, index, verdict: (region === 'length' ? LENGTH_VERDICTS : VERDICTS)[index], garment: g, body: b, fit: fitIndex(ease, t) };
+    const ew = region === 'waist' ? elasticWaist(garment) : null;
+    if (ew) f.extra = { stretch: b / g - 1, limit: ew.stretchLimit };
+    out[region] = f;
+  }
+  return out;
+}
+
+/**
+ * Size recommendation for a bottom (garment.fit.recommend.minEase for the girths; an elastic waist by
+ * its stretch range instead of its minEase entry; the length's minEase entry is not a rule, the
+ * length only chooses between the two smallest qualifying sizes):
+ *  1. qualifying sizes: every girth region with a minimum (hip, thigh, knee, leg opening) has at least
+ *     that ease, and the elastic waist fits (relaxed band <= body waist <= relaxed x (1 + limit), 1 %
+ *     tolerance below; a non-elastic waist: ease >= its minimum);
+ *  2. the smallest of those, unless the next one up also qualifies, is not oversized at the hip and
+ *     its length verdict is closer to regular (e.g. 'short' -> 'regular'): then that one (the length
+ *     chooses only between these two; one size grades the inseam by ~1 cm, the hip by ~6 cm);
+ *  3. no size qualifies: the nearest size (the least centimetres short of the rules in total; a tie
+ *     goes to the larger), with the reason saying what is wrong with it.
+ * Returns { size, reason, limiting } as recommendSize.
+ */
+export function recommendBottom(garment, fits) {
+  const rule = garment.fit.recommend.minEase ?? {};
+  const ids = garment.sizes.map((s) => s.id);
+  const short = (f) => {
+    const out = [];
+    for (const [r, min] of Object.entries(rule)) {
+      if (r === 'length' || !f[r]) continue;
+      if (r === 'waist' && f.waist.extra) continue;
+      if (f[r].ease < min) out.push({ region: r, ease: f[r].ease, min, by: min - f[r].ease });
+    }
+    const w = f.waist;
+    if (w?.extra) {
+      const { stretch, limit } = w.extra;
+      if (stretch > limit) out.push({ region: 'waist', ease: w.ease, by: w.body - w.garment * (1 + limit), tight: true });
+      else if (stretch < -0.01) out.push({ region: 'waist', ease: w.ease, by: w.garment - w.body, loose: true });
+    }
+    return out;
+  };
+  const q = ids.filter((id) => fits[id] && !short(fits[id]).length);
+  if (q.length) {
+    let pick = q[0];
+    const i0 = ids.indexOf(pick), next = ids[i0 + 1];
+    const off = (id) => Math.abs((fits[id].length?.index ?? 2) - 2); // length classes away from regular
+    if (next && q.includes(next) && fits[next].hip?.verdict !== 'oversized' && fits[pick].length && off(next) < off(pick)) pick = next;
+    const f = fits[pick];
+    const w = f.waist?.extra ? `waistband stretched ${Math.round(100 * f.waist.extra.stretch)} %` : `waist ${signed(f.waist?.ease ?? 0)} cm`;
+    let reason = `${pick === q[0] ? 'smallest size' : 'next size up, for the length'} with room at the hip (${signed(f.hip?.ease ?? 0)} cm) and thigh (${signed(f.thigh?.ease ?? 0)} cm), ${w}, length ${f.length?.verdict ?? 'n/a'}`;
+    const below = ids[ids.indexOf(pick) - 1];
+    if (pick !== q[0]) reason = `${q[0]} would be ${f.length && fits[q[0]].length ? `${fits[q[0]].length.verdict} (${signed(fits[q[0]].length.ease)} cm)` : 'shorter'}; ${reason}`;
+    else if (below && fits[below]) {
+      const s = short(fits[below]).sort((a, b) => b.by - a.by)[0];
+      if (s) reason = `${below} would be ${describeBottom(s)}; ${reason}`;
+    }
+    return { size: pick, reason, limiting: below && fits[below] ? short(fits[below]).map((s) => s.region) : [] };
+  }
+  // nobody's size: the nearest
+  let best = null;
+  for (const id of ids) {
+    if (!fits[id]) continue;
+    const s = short(fits[id]);
+    const score = s.reduce((a, x) => a + x.by, 0);
+    if (!best || score <= best.score) best = { id, s, score };
+  }
+  const worst = best.s.sort((a, b) => b.by - a.by);
+  return { size: best.id, reason: `even ${best.id} is ${worst.slice(0, 2).map(describeBottom).join(' and ')} (no size of this chart fits: ${best.id} is the nearest)`, limiting: worst.map((x) => x.region) };
+}
+
+const BOTTOM_NAMES = { hip: 'hip', thigh: 'thigh', knee: 'knee', legOpening: 'leg opening', waist: 'waist' };
+function describeBottom(w) {
+  if (w.region === 'waist' && w.tight) return `tight at the waist (the waistband would have to stretch ${w.by.toFixed(1)} cm past its limit)`;
+  if (w.region === 'waist' && w.loose) return `loose at the waist (the waistband ${w.by.toFixed(1)} cm larger than your waist would slide down)`;
+  return `tight at the ${BOTTOM_NAMES[w.region] ?? w.region} (${signed(w.ease)} cm ease, needs ${signed(w.min)})`;
+}

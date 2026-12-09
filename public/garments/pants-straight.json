@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "id": "pants-straight",
+  "type": "pants",
+  "name": "Straight Twill Trousers",
+  "fitType": "regular",
+  "gender": "unisex",
+  "note": "Unisex elastic-waist straight-leg trousers in cotton twill. OUR OWN DEMO CHART (not a brand's): finished-garment measurements in cm, graded from a regular-fit M (waist 76 relaxed / ~100 stretched, hip 104, thigh 62, knee 44, leg opening 38, front rise 28, back rise 38, inseam 78). waist = relaxed elastic waistband circumference at the top edge; hip = full circumference at hipBelowWaist (pattern) below the top edge; thigh = one leg's circumference 2.5 cm below the crotch; knee = one leg's circumference kneeBelowCrotch below the crotch; legOpening = one leg's hem circumference; frontRise / backRise = along the centre seam from the top of the waistband to the crotch point; inseam = crotch point to hem along the inside leg seam. The outseam (side length) is derived by the drafter. Grading: waist / hip 6 cm, thigh 3, knee 2, leg opening 1.5, rises 1 / 1.5, inseam 1 per size.",
+  "color": "#1f2a44",
+  "insideColor": "#18213a",
+  "fabric": {
+    "name": "cotton twill (2/1, mid-weight)",
+    "gsm": 260,
+    "stretch": 0.02,
+    "bendStiffness": 2.2,
+    "bendingRigidity": 0.12,
+    "thickness": 0.45,
+    "thicknessMm": 0.6,
+    "selfFriction": 0.5,
+    "rib": {
+      "name": "elastic waistband (cotton twill casing over 3.5 cm knitted elastic)",
+      "gsm": 520,
+      "width": {
+        "waist": 3.5
+      },
+      "bendingRigidity": 0.3,
+      "stretchCompliance": 2.3e-06,
+      "note": "The waistband is the top 3.5 cm of the four panels (no separate piece): a twill casing gathered on knitted elastic (WP25b: the casing, the panels' top edge, is drafted as wide as the hip, pattern.params.waistband.casing, default the chart hip, so the side seam runs straight up from the hip without a take-in; the cloth model shortens the band's distances along the waist by casing / waist so its rest length round the body is the chart waist, 76 cm on M, with the gathers fading out down to the hip line), modelled as a band of rib-compliant edges that stretches to ~100 cm when pulled over the hips. Stretch compliance 2.3e-6 cm/dyn per edge (WP25): on the 2 cm triangle mesh a band of width w carries ~1.3 w / compliance per unit strain, so this 3.5 cm band has EA ~ 20 N (a 32-35 mm knitted waistband elastic: ~2 N at 10 % stretch, 76 -> 84 cm); 1e-5 (the hoodie rib) gave 4.5 N, too slack to hold 0.15 kg of twill by friction. Bending rigidity of the double twill + elastic 0.3 gf*cm^2/cm (estimated). width.waist is the band width from the top edge (cm); drape.js fabricOptions uses pattern.waistband.width (same value) for the elastic band and plain hems for the legs (WP25)."
+    },
+    "note": "gsm = fabric weight in g/m^2 (mid-weight trouser twill 230-290, 260 used). stretch: a 100 % cotton twill is nearly inextensible (2 % before it reads as too tight). bendingRigidity = KES-FB2 B in gf*cm^2/cm, estimated for a 260 g/m^2 twill (~0.08-0.15; 0.12 used, stiffer than the 160 g/m^2 jersey, softer than the hoodie fleece 0.18); bendStiffness is only used without bendingRigidity. thickness: collision skin offset (cm); thicknessMm: the drawn fabric thickness (WP26b; a 260 g/m^2 cotton twill is ~0.55-0.65 mm, the jersey rule of clothMesh.js would give 1.1 mm). selfFriction twill on twill ~0.4-0.6."
+  },
+  "sizes": [
+    { "id": "XS",  "waist": 64, "hip": 92,  "thigh": 56, "knee": 40, "legOpening": 35,   "frontRise": 26, "backRise": 35,   "inseam": 76 },
+    { "id": "S",   "waist": 70, "hip": 98,  "thigh": 59, "knee": 42, "legOpening": 36.5, "frontRise": 27, "backRise": 36.5, "inseam": 77 },
+    { "id": "M",   "waist": 76, "hip": 104, "thigh": 62, "knee": 44, "legOpening": 38,   "frontRise": 28, "backRise": 38,   "inseam": 78 },
+    { "id": "L",   "waist": 82, "hip": 110, "thigh": 65, "knee": 46, "legOpening": 39.5, "frontRise": 29, "backRise": 39.5, "inseam": 79 },
+    { "id": "XL",  "waist": 88, "hip": 116, "thigh": 68, "knee": 48, "legOpening": 41,   "frontRise": 30, "backRise": 41,   "inseam": 80 },
+    { "id": "XXL", "waist": 94, "hip": 122, "thigh": 71, "knee": 50, "legOpening": 42.5, "frontRise": 31, "backRise": 42.5, "inseam": 81 }
+  ],
+  "defaultSize": "M",
+  "fit": {
+    "elasticWaist": { "stretchLimit": 0.3, "note": "WP26b: the waist verdict and the recommendation use the elastic range instead of fixed cm classes: relaxed band <= body waist where the band sits <= relaxed x 1.3 is a fit (regular up to 75 % of the limit, snug beyond); more than 30 % stretch reads as too tight (a 32-35 mm knitted waistband elastic is comfortable to ~30 %; the casing's full extension (WP25b: the casing is drafted as wide as the chart hip, so casing / relaxed band = 30-44 %, 37 % on M) is what lets it over the hips), a band larger than the body waist barely grips (loose) and more than 4 % larger slides down (oversized). recommend.minEase.waist is not used for an elastic waist." },
+    "idealHem": { "hemAboveFloor": 3, "note": "WP26b: the length verdict compares the chart inseam with the inseam that would end the hem 3 cm above the floor (a straight trouser just covering the ankle bone on a bare foot, a slight break on a shoe), measured from where this size's crotch point sits on the body" },
+    "note": "Ease = garment - body (cm). Each class starts at its threshold; below 'snug' = too tight (for girths 'snug' defaults to -stretch x garment). waist: the relaxed elastic waistband vs the body waist; it is meant to be smaller than the body (the elastic grips), so its classes sit below zero. length: outseam vs the outseam that would put the hem at the ankle bone.",
+    "regions": {
+      "waist":      { "label": "Waist",       "snug": -16, "regular": -10, "loose": -2, "oversized": 6, "note": "elastic: relaxed band 4-10 cm smaller than the body waist holds the trousers up without pinching; it stretches ~30 %" },
+      "hip":        { "label": "Hip",         "regular": 4, "loose": 12, "oversized": 22 },
+      "thigh":      { "label": "Thigh",       "regular": 3, "loose": 9, "oversized": 16 },
+      "knee":       { "label": "Knee",        "regular": 4, "loose": 10, "oversized": 16 },
+      "legOpening": { "label": "Leg opening", "snug": -4, "regular": 0, "loose": 6, "oversized": 12, "note": "hem vs the ankle-to-heel girth the foot has to pass (straight leg)" },
+      "length":     { "label": "Length",      "snug": -6, "regular": -2, "loose": 3, "oversized": 7 }
+    },
+    "recommend": {
+      "rule": "smallest size whose hip ease >= 3 cm, thigh ease >= 2 cm, knee ease >= 2 cm, waistband no more than 14 cm smaller than the body waist (elastic), leg opening ease >= -2 cm and length ease >= -4 cm; if no size qualifies, the largest size",
+      "minEase": { "hip": 3, "thigh": 2, "knee": 2, "waist": -14, "legOpening": -2, "length": -4 }
+    }
+  },
+  "pattern": {
+    "note": "WP24 trouser block (src/patternPants.js), cm unless noted. A value is either one number for all sizes or a per-size map. hipBelowWaist: hip line below the top edge at the side. kneeBelowCrotch: knee line below the crotch line (default 0.45 x inseam). split.hip: front hip = hip/4 - split.hip, back = hip/4 + split.hip; split.leg: front knee / hem = girth/2 - split.leg, back + split.leg. extension: front : back crotch extension ratio (the scale is solved for the thigh). seatAngleDeg: tilt of the centre-back seam from vertical. frontCentreIn: centre front taken in from the hip line to the waist. Curve factors are fractions (rise: control lengths at the hip / crotch; inseamCurve: at the knee / crotch; outseamCurve: at the hip / knee; waistCurve: waist edge squared to the centre seam). Solved per size: crotch depth (front rise), leg length (inseam), back crotch drop (back inseam = front), back waist raise (back rise), side take-in (waist), extension scale (thigh). Allowances are added outside the sewn line.",
+    "hipBelowWaist": { "XS": 18, "S": 19, "M": 20, "L": 20.5, "XL": 21, "XXL": 21.5 },
+    "waistband": { "width": 3.5, "elastic": true },
+    "hemRib": null,
+    "split": { "hip": 1, "leg": 1 },
+    "extension": { "front": 1, "back": 2.4 },
+    "seatAngleDeg": 12,
+    "frontCentreIn": 1,
+    "frontWaistDrop": 0,
+    "rise": { "front": { "atHip": 0.55, "atCrotch": 0.5 }, "back": { "atHip": 0.5, "atCrotch": 0.45 } },
+    "inseamCurve": { "atKnee": 0.4, "atCrotch": 0.25 },
+    "outseamCurve": { "atHip": 0.4, "atKnee": 0.35 },
+    "waistCurve": 0.35,
+    "allowance": { "seam": 1.5, "waist": 1.0, "hem": 3.0, "neckline": 1.0, "sleeveHem": 3.0 },
+    "mesh": { "target": 1.0, "coarse": 2.0 }
+  }
+}

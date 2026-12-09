@@ -7,8 +7,8 @@
 // Recomputed only when the body solve or the size changes (dirty flag, at most once per frame).
 
 import * as THREE from 'three';
-import { prepareShape, prepareBodyFit, fitSizes, computeShirt } from './garmentMesh.js';
-import { recommendSize } from './garmentFit.js';
+import { prepareShape, prepareBodyFit, fitSizes, computeShirt, bottomFitSizes } from './garmentMesh.js';
+import { recommendSize, isBottom } from './garmentFit.js';
 
 /** Fit-map ramp (colour-blind friendly orange -> pale yellow -> blue) for fit index -2..+2. */
 export const FIT_RAMP = ['#b2400b', '#f39c3d', '#efe3a1', '#7fb3d5', '#2a5788'];
@@ -78,10 +78,12 @@ export class Garment {
     this.lastBody = null;       // last refresh() input (the stitched shirt drapes on it)
     this.uniforms = {
       gMapOn: { value: 0 }, gRamp: rampUniform(),
-      gRib: { value: data.shape.ribWidth }, gStitch: { value: data.shape.stitchFromEdge },
+      gRib: { value: data.shape?.ribWidth ?? 0 }, gStitch: { value: data.shape?.stitchFromEdge ?? 2 },
       gBands: { value: new THREE.Vector3() }, gZip: { value: 0 }, gZipCol: { value: new THREE.Color('#b9b6ae') },
       gPatch: { value: new THREE.Vector4() }, gPatchCol: { value: new THREE.Color() }, gPatchLine: { value: new THREE.Color() },
+      gInside: { value: new THREE.Vector4() }, // inside fabric colour (rgb) of a bottom, w = 1 (tops: the outside x 0.6)
     };
+    this.bottom = isBottom(data); // a lower-body garment: no shell shirt, its own fit (bottomFitSizes)
     this._trims(data);
     this.material = this._material();
     this.depthMaterial = this._depthMaterial();
@@ -194,8 +196,8 @@ export class Garment {
 
   _visibility() {
     if (!this.cur) return;
-    this.cur.shell.visible = this.on && !this.stitched;
-    this.cur.tube.visible = this.on && !this.stitched;
+    this.cur.shell.visible = this.on && !this.stitched && !this.bottom;
+    this.cur.tube.visible = this.on && !this.stitched && !this.bottom;
     this.uniforms.gMapOn.value = this.mapOn ? 1 : 0;
   }
 
@@ -208,17 +210,26 @@ export class Garment {
     this.data = data;
     const ids = data.sizes.map((x) => x.id);
     this.size = ids.includes(size) ? size : ids.includes(this.size) ? this.size : (data.defaultSize ?? ids[0]);
-    this.uniforms.gRib.value = data.shape.ribWidth;
-    this.uniforms.gStitch.value = data.shape.stitchFromEdge;
+    this.bottom = isBottom(data);
+    this.uniforms.gRib.value = data.shape?.ribWidth ?? 0;
+    this.uniforms.gStitch.value = data.shape?.stitchFromEdge ?? 2;
     this._trims(data);
     this.setColor(data.color);
+    this._visibility();
     this.markBodyDirty();
   }
 
-  /** Trim uniforms of the stitched cloth: rib bands, centre-front zip, the sleeve patch (wappen). */
+  /**
+   * Trim uniforms of the stitched cloth: rib bands, centre-front zip, the sleeve patch (wappen). A
+   * bottom: its elastic waistband is the band on the waist edge (fields slot 2, as a top's hem rib);
+   * no neck rib, zip or patch; the inside of the fabric in the garment's insideColor.
+   */
   _trims(data) {
     const u = this.uniforms, rib = data.fabric?.rib?.width, w = data.trim?.wappen;
-    u.gBands.value.set(rib?.cuff ?? 0, rib?.hem ?? 0, rib?.opening ? Math.max(1.6, rib.opening + 0.8) : 0);
+    const band = isBottom(data) ? (data.pattern?.waistband?.width ?? rib?.waist ?? 0) : 0;
+    u.gBands.value.set(rib?.cuff ?? 0, band || (rib?.hem ?? 0), rib?.opening ? Math.max(1.6, rib.opening + 0.8) : 0);
+    if (isBottom(data) && data.insideColor) u.gInside.value.set(..._c.set(data.insideColor).toArray(), 1);
+    else u.gInside.value.set(0, 0, 0, 0);
     u.gZip.value = data.trim?.zip ? 1 : 0;
     if (w) {
       u.gPatch.value.set(0, -(w.belowCapTop ?? 9) - 0.5 * w.size[1], w.size[0], w.size[1]);
@@ -268,12 +279,13 @@ export class Garment {
     };
     if (this.bodyDirty || !p.fit) {
       p.fit = prepareBodyFit(p.S, inp);
-      this.fits = fitSizes(p.S, p.fit, inp);
+      this.fits = this.bottom ? bottomFitSizes(p.S, p.fit, inp) : fitSizes(p.S, p.fit, inp);
       this.recommended = recommendSize(this.data, Object.fromEntries(Object.entries(this.fits).map(([k, v]) => [k, v.regions])));
       this.bodyDirty = false;
     }
     this.dirty = false;
-    if (!this.on) { this.result = null; this.lastMs = performance.now() - t0; return true; }
+    // a bottom has no shell garment (the shell shirt is built from the torso / arm hulls of a top)
+    if (!this.on || this.bottom) { this.result = null; this.lastMs = performance.now() - t0; return true; }
     const r = computeShirt(p.S, p.fit, inp);
     this.result = r;
     this._upload(p, r);
@@ -313,8 +325,9 @@ export class Garment {
   /** QA / UI numbers: selected size, recommendation, per-size regions, geometry numbers. */
   report() {
     const r2 = (x) => Math.round(x * 10) / 10;
-    const regions = (f) => Object.fromEntries(Object.entries(f ?? {}).map(([k, v]) => [k, { ease: r2(v.ease), verdict: v.verdict, garment: r2(v.garment), body: r2(v.body) }]));
+    const regions = (f) => Object.fromEntries(Object.entries(f ?? {}).map(([k, v]) => [k, { ease: r2(v.ease), verdict: v.verdict, garment: r2(v.garment), body: r2(v.body), ...(v.extra ? { extra: v.extra } : {}) }]));
     return {
+      ...(this.bottom ? { family: 'bottom' } : {}),
       on: this.on, size: this.size, fitMap: this.mapOn, recommended: this.recommended,
       fit: regions(this.fits?.[this.size]?.regions),
       sizes: Object.fromEntries(Object.entries(this.fits ?? {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v.regions).map(([q, x]) => [q, r2(x.ease)]))])),

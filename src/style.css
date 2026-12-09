@@ -497,3 +497,9 @@ body:has(.ob.on) .playbar { opacity: 0; pointer-events: none; }
 .skin-sw:hover { transform: scale(1.08); }
 .skin-sw.active { box-shadow: 0 0 0 2px var(--accent); }
 .skin-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* WP26b: fit diagram of a bottom (pants / shorts) */
+.fitdia .fd-seam { fill: none; stroke: rgba(20, 22, 40, 0.35); stroke-width: 1.2; }
+.fitdia.hl-hip [data-region='hip'], .fitdia.hl-thigh [data-region='thigh'], .fitdia.hl-knee [data-region='knee'],
+.fitdia.hl-legOpening [data-region='legOpening'] { opacity: 1; }
+.fitdia-host { display: contents; }

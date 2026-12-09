@@ -12,7 +12,10 @@
 
 import { prepareShape, smoothField, gridAt, torsoHull, torsoCloth, hemLevels, sleeveHull, sleeveCloth, armGirthAt, armMinGirth, NT, NS } from './garmentShape.js';
 import { buildTube, polarNormal, TUBE_ROWS } from './garmentTube.js';
-import { fitIndex, regionThresholds, regionFit, sizeSpec } from './garmentFit.js';
+import { fitIndex, regionThresholds, regionFit, sizeSpec, convexHull, polygonPerimeter, regionFitBottom } from './garmentFit.js';
+import { draftPattern } from './pattern.js';
+import { bodyGirths } from './cloth/bodyInput.js';
+import { BOTTOM } from './cloth/placement.js';
 
 export { prepareShape, TUBE_ROWS };
 const sstep = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -357,3 +360,138 @@ function shellTriangles(S) {
   return Uint32Array.from(out);
 }
 
+
+// ---- Lower-body garments (pants, shorts; WP26b): body measurements and fit per size ----
+
+/** Pattern levels of every size of a bottom (pattern y, anchor waist), drafted once per garment JSON. */
+const levelCache = new WeakMap();
+export function bottomLevels(garment) {
+  let L = levelCache.get(garment);
+  if (!L) {
+    L = {};
+    for (const s of garment.sizes) {
+      const P = draftPattern(garment, s.id), lv = P.pieces.frontR.levels;
+      L[s.id] = { crotch: lv.crotchPoint, hip: lv.hip, thigh: lv.thigh, knee: lv.knee, hem: lv.hem, band: P.params?.waistband?.width ?? garment.pattern?.waistband?.width ?? 3 };
+    }
+    levelCache.set(garment, L);
+  }
+  return L;
+}
+
+/** Points [[a, b], ...] where the body's triangles cross the plane dot(p - P0, n) = 0, in the basis (e1, e2). */
+function planeSection(pos, S, P0, n, e1, e2, keep) {
+  const idx = S.index, out = [];
+  const d = (i) => (pos[3 * i] - P0[0]) * n[0] + (pos[3 * i + 1] - P0[1]) * n[1] + (pos[3 * i + 2] - P0[2]) * n[2];
+  for (let t = 0; t < idx.length; t += 3) {
+    const v = [idx[t], idx[t + 1], idx[t + 2]];
+    if (!keep(v[0]) || !keep(v[1]) || !keep(v[2])) continue;
+    const dv = v.map(d);
+    for (let e = 0; e < 3; e++) {
+      const a = v[e], b = v[(e + 1) % 3], da = dv[e], db = dv[(e + 1) % 3];
+      if ((da < 0) === (db < 0)) continue;
+      const f = da / (da - db);
+      const p = [0, 1, 2].map((q) => pos[3 * a + q] + f * (pos[3 * b + q] - pos[3 * a + q]) - P0[q]);
+      out.push([p[0] * e1[0] + p[1] * e1[1] + p[2] * e1[2], p[0] * e2[0] + p[1] * e2[1] + p[2] * e2[2]]);
+    }
+  }
+  return out;
+}
+
+const hullGirth = (pts) => (pts.length >= 3 ? polygonPerimeter(convexHull(pts)) : NaN);
+
+/**
+ * Tape girth (cm) of one leg (side 0: the wearer's left, x >= 0) at height y (cm): convex outline of
+ * the body's cross-section on that side of the centre plane, arms / hands excluded. Where the thighs
+ * touch, the outline is closed along the centre plane (as a tape pressed between them).
+ */
+export function legGirth(pos, S, y, side) {
+  const sg = side ? -1 : 1;
+  const keep = (i) => S.head[i] < 0.3 && S.aL[i] < 0.3 && S.aR[i] < 0.3 && S.fore[i] < 0.2;
+  const pts = planeSection(pos, S, [0, y, 0], [0, 1, 0], [1, 0, 0], [0, 0, 1], keep).filter(([x]) => sg * x >= 0);
+  return hullGirth(pts);
+}
+
+/**
+ * Heel-to-instep girth (cm) of one foot: the loop a trouser hem has to pass when the foot goes
+ * through it, round the back of the heel and over the front of the ankle. Measured on the plane
+ * through the bottom of the heel and the front of the ankle at the ankle joint, containing the
+ * body's x axis (convex outline of the foot / ankle section on that plane). heads in cm.
+ */
+export function heelGirth(pos, S, ankle, floorY, side) {
+  const sg = side ? -1 : 1;
+  const keep = (i) => S.head[i] < 0.3 && S.aL[i] < 0.3 && S.aR[i] < 0.3 && S.fore[i] < 0.2;
+  let zHeel = Infinity, zFront = -Infinity;
+  for (let i = 0; i < S.n; i++) {
+    const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2];
+    if (sg * x < 0 || Math.abs(x - ankle[0]) > 8) continue;
+    if (y < floorY + 4 && z < zHeel) zHeel = z;
+    if (Math.abs(y - ankle[1]) < 1 && z > zFront && z < ankle[2] + 12) zFront = z;
+  }
+  if (!Number.isFinite(zHeel) || !Number.isFinite(zFront)) return NaN;
+  const H = [ankle[0], floorY + 1.5, zHeel + 1.5], I = [ankle[0], ankle[1], zFront];
+  const dy = I[1] - H[1], dz = I[2] - H[2], l = Math.hypot(dy, dz);
+  const e2 = [0, dy / l, dz / l], n = [0, -dz / l, dy / l];
+  const pts = planeSection(pos, S, H, n, [1, 0, 0], e2, keep).filter(([x, t]) => sg * (x + H[0]) >= 0 && t > -6 && t < l + 6 && Math.abs(x) < 9);
+  return hullGirth(pts);
+}
+
+/**
+ * Body measurements for a bottom and the fit of every size (cm). The waistband sits where the drape
+ * puts it (cloth/placement.js placeBottom): its top at min(body crotch - crotchClear + the pattern's
+ * crotch depth, the natural waist); the body waist is the torso girth in the middle of the band there.
+ * hip = the widest torso girth between the crotch and the band; thigh = leg girth 2.5 cm below the
+ * crotch; knee = leg girth at the garment's knee line; leg opening = what the hem must pass or sit
+ * round: the heel-to-instep girth, or the leg girth at the hem height when the hem ends 5 cm or more
+ * above the ankle joint (shorts); length = the inseam that would put the hem at the garment's ideal
+ * height (garment.fit.idealHem: { hemAboveFloor } or { hemAboveKnee }; default 3 cm above the floor). Both legs averaged.
+ * Returns { sizeId: { regions, body, spec, hemAboveFloorCm, bandTopCm } } (as fitSizes).
+ */
+export function bottomFitSizes(S, F, inp) {
+  const { garment, rest, heads } = inp;
+  const k = 100 * inp.scale, n = S.n;
+  const pos = new Float32Array(3 * n);
+  for (let i = 0; i < 3 * n; i++) pos[i] = rest[i] * k;
+  let floorY = Infinity;
+  for (let i = 1; i < 3 * n; i += 3) floorY = Math.min(floorY, pos[i]);
+  const crotch = rest[3 * S.crotch + 1] * k;
+  const G = bodyGirths(F, k, crotch);
+  const Th = F.Th, torsoAt = (y) => {
+    const f = Math.min(Th.nb - 1, Math.max(0, (y / k - Th.y0) / Th.dh)), i0 = Math.min(Th.nb - 2, Math.floor(f));
+    return (Th.perim[i0] + (f - i0) * (Th.perim[i0 + 1] - Th.perim[i0])) * k;
+  };
+  const cm = (nm) => (heads?.[nm] ? heads[nm].map((v) => v * k) : null);
+  const ankles = [cm('LeftFoot'), cm('RightFoot')], knees = [cm('LeftLeg'), cm('RightLeg')];
+  const memo = new Map();
+  const leg = (y) => {
+    const key = Math.round(y * 10);
+    if (!memo.has(key)) memo.set(key, 0.5 * (legGirth(pos, S, y, 0) + legGirth(pos, S, y, 1)));
+    return memo.get(key);
+  };
+  const heel = ankles[0] && ankles[1] ? 0.5 * (heelGirth(pos, S, ankles[0], floorY, 0) + heelGirth(pos, S, ankles[1], floorY, 1)) : NaN;
+  const ankleY = ankles[0] ? 0.5 * (ankles[0][1] + ankles[1][1]) : floorY + 8;
+  const kneeY = knees[0] ? 0.5 * (knees[0][1] + knees[1][1]) : crotch - 0.55 * (crotch - floorY);
+  const thigh = leg(crotch - 2.5);
+  const ideal = garment.fit.idealHem ?? { hemAboveFloor: 3 };
+  const lv = bottomLevels(garment);
+  const out = {};
+  for (const s of garment.sizes) {
+    const spec = { ...sizeSpec(garment, s.id), id: s.id }, L = lv[s.id];
+    const top = Math.min(crotch - BOTTOM.crotchClear - L.crotch, G.waistY);
+    const yCrotch = top + L.crotch;                  // the garment's crotch point on this body
+    const hemY = yCrotch - spec.inseam;              // where the hem would hang (straight down the leg)
+    let hip = 0;
+    for (let y = crotch + 3; y <= top - L.band; y += 0.5) hip = Math.max(hip, torsoAt(y));
+    const hemIdeal = Number.isFinite(ideal.hemAboveKnee) ? kneeY + ideal.hemAboveKnee : floorY + (ideal.hemAboveFloor ?? 3);
+    const body = {
+      waist: torsoAt(top - 0.5 * L.band), waistNatural: G.waist, hip: Math.max(hip, G.hip), thigh, hipAt: G.hipY,
+      knee: Number.isFinite(spec.knee) && L.knee !== null ? leg(Math.max(top + L.knee, ankleY + 6)) : NaN,
+      legOpening: hemY > ankleY + 5 ? leg(hemY) : heel, legOpeningRef: hemY > ankleY + 5 ? 'leg' : 'heel',
+      inseamIdeal: yCrotch - hemIdeal, inseamBody: crotch - floorY, kneeJoint: leg(kneeY), heel,
+    };
+    const regions = regionFitBottom(garment, spec, body);
+    if (regions.length) regions.length.extra = { hemAboveFloor: Math.max(0, hemY - floorY), idealAboveFloor: hemIdeal - floorY, kneeAboveFloor: kneeY - floorY, ref: Number.isFinite(ideal.hemAboveKnee) ? 'knee' : 'floor' };
+    if (regions.legOpening) regions.legOpening.extra = { ref: body.legOpeningRef };
+    out[s.id] = { regions, body, spec, hemAboveFloorCm: hemY - floorY, bandTopCm: top - floorY };
+  }
+  return out;
+}

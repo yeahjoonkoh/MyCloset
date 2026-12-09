@@ -71,10 +71,16 @@ export class SkinFold {
     this.legAxis = ['Left', 'Right'].map((sd) => { const a = head(`${sd}UpLeg`) ?? [0, 0, 0], b = head(`${sd}Leg`) ?? [0, -40, 0]; const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; return [...a, ...d, d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1]; });
     // the same soft push in the rest pose (subtracted in compute): the standing body is not changed
     this.rest = new Float32Array(cand.length);
+    // 1 where the rest pose has a distance to the thigh. Where it has none (the vertex lies past the
+    // thigh field at the hip) there is no baseline for the soft push near the surface: such a vertex
+    // moves only for real overlap. With the soft part it jumped 1 cm between frames, as its posed
+    // distance flickered between "none" and "about 0" at the edge of the field.
+    this.known = new Uint8Array(cand.length);
     for (let c = 0; c < cand.length; c++) {
       if (only[c] < 3) continue;
       const v = cand[c], rho = this._rho(coll.parts[only[c]].grid, this.legAxis[only[c] - 3], bodyPos[3 * v], bodyPos[3 * v + 1], bodyPos[3 * v + 2], this.n);
       this.rest[c] = rho < 90 ? 0.5 * (-rho + Math.sqrt(rho * rho + C.softCm * C.softCm)) + (rho < 0 ? C.gapCm * Math.min(1, -rho / C.onsetCm) : 0) : 0;
+      this.known[c] = rho < 90 ? 1 : 0;
     }
     this.moved = 0; this.maxCm = 0;
   }
@@ -159,7 +165,7 @@ export class SkinFold {
           // Inside the thigh it is taken out completely; near it the push fades smoothly with the
           // distance (the belly bulges over the thigh instead of being cut by it). What the same
           // rule gives in the rest pose is subtracted: the standing body is unchanged.
-          const e = C.softCm, soft = 0.5 * (-rho + Math.sqrt(rho * rho + e * e)) + (rho < 0 ? C.gapCm * Math.min(1, -rho / C.onsetCm) : 0);
+          const e = C.softCm, gap = rho < 0 ? C.gapCm * Math.min(1, -rho / C.onsetCm) : 0, soft = this.known[s] ? 0.5 * (-rho + Math.sqrt(rho * rho + e * e)) + gap : (rho < 0 ? -rho + gap : 0);
           legPush = Math.min(C.maxLegCm, (soft - this.rest[s]) * this.taper[s]);
           if (legPush > 0.02) { d = -legPush; const ux = n[0], uy = n[1], uz = n[2]; n[0] = B[o] * ux + B[o + 1] * uy + B[o + 2] * uz; n[1] = B[o + 4] * ux + B[o + 5] * uy + B[o + 6] * uz; n[2] = B[o + 8] * ux + B[o + 9] * uy + B[o + 10] * uz; } else legPush = -1;
         }

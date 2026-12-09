@@ -28,6 +28,8 @@ export const CLOTH = {
   ribStretch: 0,     // stretch compliance (cm / dyn) of the edges inside rib bands (0 = as the body fabric): rib knit is elastic
   selfFriction: 0,   // cloth-on-cloth friction coefficient (selfcollide.js), per fabric
   zipHalfWidth: 0, zipRigidity: 1, // centre-front zip (tape + teeth): a strip |x| < half width on the front, bending x zipRigidity
+  // optional (a bottom, WP25): limbHemWidth / waistWidth split the hem bands (default hemWidth for both);
+  // limbRib / waistRib false = that band is a plain (non-elastic) hem
 };
 
 /** Cotangent weights K (4) and the area term 3 / (A0 + A1) of a hinge x0-x1 with wings x2, x3 (2D points). */
@@ -71,6 +73,36 @@ export function bendForces(c, dt) {
   if (c.welded && c.isoSC.length) run(c.isoSI, c.isoSK, c.isoSC);
 }
 
+/**
+ * Isometric bending as XPBD constraints (WP25b; the drape of a bottom, substep option bendImplicit):
+ * the same energy E = C/2 |sum k_j x_j|^2 per hinge as bendForces, solved in the position pass with
+ * compliance 1 / C (lambda reset every substep, one Gauss-Seidel pass), so a fold whose bending
+ * pressure is held by the nearly inextensible edges reaches a static balance inside the same pass
+ * instead of getting a velocity kick every substep that the stretch pass only partly takes back.
+ */
+export function bendProject(c, dt2) {
+  const { x, w } = c;
+  const run = (I, K, C) => {
+    for (let h = 0, q = 0; h < C.length; h++, q += 4) {
+      if (!(C[h] > 0)) continue;
+      const i0 = 3 * I[q], i1 = 3 * I[q + 1], i2 = 3 * I[q + 2], i3 = 3 * I[q + 3];
+      const k0 = K[q], k1 = K[q + 1], k2 = K[q + 2], k3 = K[q + 3];
+      const w0 = w[i0 / 3], w1 = w[i1 / 3], w2 = w[i2 / 3], w3 = w[i3 / 3];
+      const den = w0 * k0 * k0 + w1 * k1 * k1 + w2 * k2 * k2 + w3 * k3 * k3 + 1 / (C[h] * dt2);
+      const sx = k0 * x[i0] + k1 * x[i1] + k2 * x[i2] + k3 * x[i3];
+      const sy = k0 * x[i0 + 1] + k1 * x[i1 + 1] + k2 * x[i2 + 1] + k3 * x[i3 + 1];
+      const sz = k0 * x[i0 + 2] + k1 * x[i1 + 2] + k2 * x[i2 + 2] + k3 * x[i3 + 2];
+      const f = -1 / den;
+      let s = f * k0 * w0; x[i0] += s * sx; x[i0 + 1] += s * sy; x[i0 + 2] += s * sz;
+      s = f * k1 * w1; x[i1] += s * sx; x[i1 + 1] += s * sy; x[i1 + 2] += s * sz;
+      s = f * k2 * w2; x[i2] += s * sx; x[i2 + 1] += s * sy; x[i2 + 2] += s * sz;
+      s = f * k3 * w3; x[i3] += s * sx; x[i3 + 1] += s * sy; x[i3 + 2] += s * sz;
+    }
+  };
+  if (c.isoC.length) run(c.isoI, c.isoK, c.isoC);
+  if (c.welded && c.isoSC.length) run(c.isoSI, c.isoSK, c.isoSC);
+}
+
 const edgeKey = (a, b) => (a < b ? a * 1048576 + b : b * 1048576 + a);
 
 /** Build the cloth from the garment pattern (buildGarmentPattern) and placed positions X (cm). */
@@ -100,18 +132,45 @@ export function buildCloth(G, X, opt = {}) {
   const E = [], ER = [], BE = [], BR = [], BC = [], SB = [], SR = [];
   // the rib band (neckline) and the turned-up hems are double layers: stiffer in bending
   const F = edgeFields(G);
-  const bandK = (i) => (F[4 * i] < P.ribWidth ? P.ribBend : Math.min(F[4 * i + 1], F[4 * i + 2]) < P.hemWidth ? P.hemBend : 1);
-  const inBand = (i) => F[4 * i] < P.ribWidth || Math.min(F[4 * i + 1], F[4 * i + 2]) < P.hemWidth;
+  // band widths: limb hems (slot 1) and body hem / waistband (slot 2); both hemWidth unless the fabric
+  // sets them apart (a bottom: elastic waistband, plain or rib leg hems)
+  const wLimb = P.limbHemWidth ?? P.hemWidth, wBody = P.waistWidth ?? P.hemWidth;
+  const hemBand = (i) => F[4 * i + 1] < wLimb || F[4 * i + 2] < wBody;
+  const bandK = (i) => (F[4 * i] < P.ribWidth ? P.ribBend : hemBand(i) ? P.hemBend : 1);
+  const inBand = (i) => F[4 * i] < P.ribWidth || hemBand(i);
   const front = m.pieceOrder?.indexOf('front') ?? -1;
   const inZip = (i) => P.zipHalfWidth > 0 && m.vertexPiece[i] === front && Math.abs(V[2 * i]) < P.zipHalfWidth;
   const iso = P.bendRigidity > 0, II = [], IK = [], IC = [], SI = [], SK = [], SC = [];
   const pt = (i) => [V[2 * i], V[2 * i + 1]];
   const EC = [];
+  // a gathered elastic waistband (WP25b, opt waistGather > 1: a bottom whose panels' top edge, the casing,
+  // is waistGather x the relaxed elastic): inside the waistband the fabric is gathered onto the elastic,
+  // so every distance in the band is shortened along the waist edge by 1 / waistGather (across the band
+  // unchanged): the band's rest length round the body is the relaxed elastic. Below the band the gathers
+  // fade out over waistGatherFade cm (to the hip line, where the panel is as wide as the hip): the 2 cm
+  // mesh cannot fold mm-scale gathers, and an abrupt 1 : waistGather step under the band buckles into
+  // 2 cm bulges that hold the band off the skin (only ~10 % of the band's particles touched the body,
+  // too little friction: pull-on shorts slid off the hips). Off (tee, hoodie, a fixed waistband): the flat
+  // pattern distances.
+  const gather = P.waistGather > 1 ? P.waistGather : 0, fade = gather ? (P.waistGatherFade ?? 0) : 0;
+  const gTan = gather ? waistTangents(G, wBody + fade, F) : null;
+  // along-waist scale of the rest metric at a vertex: 1 / gather in the band, back to 1 over `fade` cm below it
+  const gScale = (i) => { const d = F[4 * i + 2]; return d < wBody ? 1 / gather : d < wBody + fade ? 1 / gather + (1 - 1 / gather) * (d - wBody) / fade : 1; };
+  const restOf = (i, j) => {
+    const L = rest2(i, j), k = 0.5 * (gScale(i) + gScale(j));
+    if (k === 1 || (fade === 0 && (gScale(i) === 1 || gScale(j) === 1))) return L;
+    let tx = gTan[2 * i] + gTan[2 * j], ty = gTan[2 * i + 1] + gTan[2 * j + 1];
+    const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+    const dx = V[2 * j] - V[2 * i], dy = V[2 * j + 1] - V[2 * i + 1];
+    return Math.hypot((dx * tx + dy * ty) * k, -dx * ty + dy * tx);
+  };
   for (const e of emap.values()) {
-    E.push(e.i, e.j); ER.push(rest2(e.i, e.j));
+    const L0 = rest2(e.i, e.j), Lg = gather ? restOf(e.i, e.j) : L0;
+    E.push(e.i, e.j); ER.push(Lg);
     // elastic rib: the cuff and waistband bands (the hood opening is a fabric facing: stiff in bending, not elastic)
-    const inRib = (i) => Math.min(F[4 * i + 1], F[4 * i + 2]) < P.hemWidth && !inZip(i);
-    if (P.ribStretch) EC.push(inRib(e.i) && inRib(e.j) ? P.ribStretch : P.stretch);
+    const inRib = (i) => ((P.limbRib !== false && F[4 * i + 1] < wLimb) || (P.waistRib !== false && F[4 * i + 2] < wBody)) && !inZip(i);
+    // (a gathered edge keeps the elastic's force per unit strain: compliance scaled with the rest length)
+    if (P.ribStretch) EC.push(inRib(e.i) && inRib(e.j) ? P.ribStretch * (Lg / L0) : P.stretch);
     if (e.opp.length !== 2) continue;
     if (iso) {
       const { K, a } = hingeWeights(pt(e.i), pt(e.j), pt(e.opp[0]), pt(e.opp[1]));
@@ -121,8 +180,8 @@ export function buildCloth(G, X, opt = {}) {
       // + the wing-distance constraint as an anti-fold term: its distance changes with the square of
       // a small dihedral angle (negligible there), but it resists a hinge folding flat onto itself,
       // which the quadratic isometric energy makes too cheap (single-triangle spikes in bunched cloth)
-      BE.push(e.opp[0], e.opp[1]); BR.push(rest2(e.opp[0], e.opp[1])); BC.push(P.antiFold);
-    } else { BE.push(e.opp[0], e.opp[1]); BR.push(rest2(e.opp[0], e.opp[1])); BC.push(P.bend * Math.min(bandK(e.opp[0]), bandK(e.opp[1]), bandK(e.i), bandK(e.j))); }
+      BE.push(e.opp[0], e.opp[1]); BR.push(gather ? restOf(e.opp[0], e.opp[1]) : rest2(e.opp[0], e.opp[1])); BC.push(P.antiFold);
+    } else { BE.push(e.opp[0], e.opp[1]); BR.push(gather ? restOf(e.opp[0], e.opp[1]) : rest2(e.opp[0], e.opp[1])); BC.push(P.bend * Math.min(bandK(e.opp[0]), bandK(e.opp[1]), bandK(e.i), bandK(e.j))); }
   }
   // bending across seams: opposite vertices of the two boundary triangles of each seam segment, flat rest
   const oppOf = (i, j) => emap.get(edgeKey(i, j))?.opp[0];
@@ -167,9 +226,42 @@ export function buildCloth(G, X, opt = {}) {
   };
 }
 
+/**
+ * Unit tangent (pattern frame, 2 per vertex) of the nearest point of the vertex's piece's waist edge, for
+ * the vertices within `width` of it (F slot 2); 0 elsewhere. Used by a gathered waistband (buildCloth).
+ */
+function waistTangents(G, width, F) {
+  const m = G.mesh, V = m.vertices, out = new Float64Array(2 * m.vertexCount);
+  const lines = m.pieceOrder.map((id) => G.pattern.pieces[id]?.edges?.find((e) => e.kind === 'waist')?.points ?? null);
+  for (let g = 0; g < m.vertexCount; g++) {
+    if (!(F[4 * g + 2] < width)) continue;
+    const pts = lines[m.vertexPiece[g]];
+    if (!pts) continue;
+    const px = V[2 * g], py = V[2 * g + 1];
+    let best = Infinity;
+    for (let k = 1; k < pts.length; k++) {
+      const [ax, ay] = pts[k - 1], [bx, by] = pts[k], ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey;
+      if (l2 < 1e-12) continue;
+      const t = Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / l2));
+      const d = (ax + t * ex - px) ** 2 + (ay + t * ey - py) ** 2;
+      if (d < best) { best = d; const l = Math.sqrt(l2); out[2 * g] = ex / l; out[2 * g + 1] = ey / l; }
+    }
+  }
+  return out;
+}
+
 // typed arrays living in a WebAssembly instance's memory (wasm.js homeCloth): array -> { W, ptr }
 const wasmOf = new WeakMap();
 export function registerWasm(view, W, ptr) { wasmOf.set(view, { W, ptr }); }
+// compliance arrays -> { dt2, a: compliance / dt2 } (solveDistances); forgetCompliance after an array is changed in place
+const alphaOf = new WeakMap();
+export function forgetCompliance(a) { if (a) alphaOf.delete(a); }
+/** a.subarray(start, end), registered with a's WebAssembly instance when a lives in one (the kernels then take it too). */
+export function wasmSubarray(a, start, end = a.length) {
+  const v = a.subarray(start, end), h = wasmOf.get(a);
+  if (h) wasmOf.set(v, { W: h.W, ptr: h.ptr + start * a.BYTES_PER_ELEMENT });
+  return v;
+}
 
 /** Distance constraints (XPBD, lambda = 0 each substep). */
 export function solveDistances(x, w, idx, rest, comp, compArr, dt2) {
@@ -181,6 +273,15 @@ export function solveDistances(x, w, idx, rest, comp, compArr, dt2) {
       return;
     }
   }
+  // (the compliance / dt^2 of every constraint, computed once per compliance array and dt: the same
+  // division as in the loop, so the results are unchanged)
+  let A = null;
+  if (compArr) {
+    A = alphaOf.get(compArr);
+    if (!A || A.dt2 !== dt2 || A.a.length !== compArr.length) { A = { dt2, a: new Float64Array(compArr.length) }; for (let k = 0; k < compArr.length; k++) A.a[k] = compArr[k] / dt2; alphaOf.set(compArr, A); }
+    A = A.a;
+  }
+  const a0 = comp / dt2;
   for (let k = 0, q = 0; q < idx.length; k++, q += 2) {
     const a = idx[q], b = idx[q + 1];
     const wa = w[a], wb = w[b], ws = wa + wb;
@@ -189,7 +290,7 @@ export function solveDistances(x, w, idx, rest, comp, compArr, dt2) {
     const dx = x[ax] - x[bx], dy = x[ax + 1] - x[bx + 1], dz = x[ax + 2] - x[bx + 2];
     const L = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (L < 1e-9) continue;
-    const alpha = (compArr ? compArr[k] : comp) / dt2;
+    const alpha = A ? A[k] : a0;
     const dl = -(L - rest[k]) / (ws + alpha) / L;
     x[ax] += wa * dl * dx; x[ax + 1] += wa * dl * dy; x[ax + 2] += wa * dl * dz;
     x[bx] -= wb * dl * dx; x[bx + 1] -= wb * dl * dy; x[bx + 2] -= wb * dl * dz;
@@ -247,13 +348,14 @@ export function syncWelded(c) {
 const _n = new Float64Array(3);
 
 /** Body collision: push out to the skin offset; remember depth + normal for the friction. */
-function collide(c, sdf, posMu) {
+function collide(c, sdf, posMu, edgeFric) {
   const { n, x, p, w, contact, cn, P } = c;
-  const r0 = P.thickness;
+  const r0 = P.thickness, fy = c.floorY;
   for (let i = 0; i < n; i++) {
     contact[i] = 0;
     if (w[i] === 0) continue;
     const ix = 3 * i;
+    if (fy !== undefined && x[ix + 1] < fy + r0) floorContact(c, i, fy + r0, posMu);
     const d = sdfAt(sdf, x[ix], x[ix + 1], x[ix + 2]);
     if (d >= r0) continue;
     sdfNormal(sdf, x[ix], x[ix + 1], x[ix + 2], _n);
@@ -283,6 +385,38 @@ function collide(c, sdf, posMu) {
     const pen = r0 - d, ka = 2 * wa / (wa + wb) * pen, kb = 2 * wb / (wa + wb) * pen;
     x[a] += ka * _n[0]; x[a + 1] += ka * _n[1]; x[a + 2] += ka * _n[2];
     x[b] += kb * _n[0]; x[b + 1] += kb * _n[1]; x[b + 2] += kb * _n[2];
+    // (opt edgeFriction, a bottom: the push-out is a normal force on both ends, so it carries friction.
+    // A band stretched round the body touches it at its edges' midpoints, chords of a convex
+    // surface; without this most of a waistband's normal force had no friction and it slid down)
+    if (edgeFric) { edgeContact(c, E[e], ka, _n, posMu); edgeContact(c, E[e + 1], kb, _n, posMu); }
+  }
+}
+
+/** A contact from an edge-midpoint push-out (collide, edgeFriction): keep the larger normal correction. */
+function edgeContact(c, i, pen, nrm, posMu) {
+  if (c.w[i] === 0) return;
+  const { x, p } = c, ix = 3 * i;
+  if (posMu > 0) { // static (position) friction as on a particle contact (collide)
+    const dx = x[ix] - p[ix], dy = x[ix + 1] - p[ix + 1], dz = x[ix + 2] - p[ix + 2];
+    const dn = dx * nrm[0] + dy * nrm[1] + dz * nrm[2];
+    const tx = dx - dn * nrm[0], ty = dy - dn * nrm[1], tz = dz - dn * nrm[2];
+    const tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+    if (tl > 1e-12) { const k = Math.min(1, (posMu * pen) / tl); x[ix] -= k * tx; x[ix + 1] -= k * ty; x[ix + 2] -= k * tz; }
+  }
+  if (pen <= c.pen[i] && c.contact[i]) return;
+  c.contact[i] = Math.max(1, Math.min(255, Math.ceil(pen * 1000)));
+  c.cn[ix] = nrm[0]; c.cn[ix + 1] = nrm[1]; c.cn[ix + 2] = nrm[2]; c.pen[i] = pen;
+}
+
+/** The floor (c.floorY, a bottom: trousers can reach it): push up to the skin offset, contact + friction as on the body. */
+function floorContact(c, i, y0, posMu) {
+  const { x, p, cn } = c, ix = 3 * i, pen = y0 - x[ix + 1];
+  x[ix + 1] = y0;
+  c.contact[i] = Math.min(255, Math.ceil(pen * 1000));
+  cn[ix] = 0; cn[ix + 1] = 1; cn[ix + 2] = 0; c.pen[i] = pen;
+  if (posMu > 0) {
+    const tx = x[ix] - p[ix], tz = x[ix + 2] - p[ix + 2], tl = Math.sqrt(tx * tx + tz * tz);
+    if (tl > 1e-12) { const k = Math.min(1, (posMu * pen) / tl); x[ix] -= k * tx; x[ix + 2] -= k * tz; }
   }
 }
 
@@ -311,7 +445,8 @@ function friction(c, dt, mu) {
 export function substep(c, sdf, s) {
   const { n, x, p, v, w } = c, dt = s.dt, dt2 = dt * dt;
   const g = s.gravity, damp = Math.max(0, 1 - s.damping * dt);
-  if (c.isoC.length || c.isoSC.length) bendForces(c, dt);
+  const iso = c.isoC.length || c.isoSC.length;
+  if (iso && !s.bendImplicit) bendForces(c, dt);
   for (let i = 0; i < n; i++) {
     const ix = 3 * i;
     p[ix] = x[ix]; p[ix + 1] = x[ix + 1]; p[ix + 2] = x[ix + 2];
@@ -321,12 +456,13 @@ export function substep(c, sdf, s) {
     x[ix] += v[ix] * dt; x[ix + 1] += v[ix + 1] * dt; x[ix + 2] += v[ix + 2] * dt;
   }
   solveDistances(x, w, c.edges, c.edgeRest, c.P.stretch, c.edgeComp, dt2);
+  if (iso && s.bendImplicit) bendProject(c, dt2);
   solveDistances(x, w, c.bends, c.bendRest, 0, c.bendComp, dt2);
   if (c.welded) solveDistances(x, w, c.seamBends, c.seamBendRest, c.P.seamBend, null, dt2); // seams bend once sewn
   if (!c.welded && s.seamFrac !== null && s.seamFrac !== undefined) solveSeams(c, s.seamFrac, dt2);
   c.selfPrev = p; if (s.self) s.self(c);
   if (s.hold) s.hold(c);
-  collide(c, sdf, s.posFriction ?? 0);
+  collide(c, sdf, s.posFriction ?? 0, !!s.edgeFriction);
   for (let i = 0; i < n; i++) {
     if (w[i] === 0) continue;
     const ix = 3 * i;

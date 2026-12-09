@@ -14,12 +14,13 @@ const { prepareShape, prepareBodyFit } = await mod('src/garmentMesh.js');
 const { clothBodyInput } = await mod('src/cloth/bodyInput.js');
 const { DrapeJob } = await mod('src/cloth/job.js');
 const { clothSkin } = await mod('src/cloth/skinWeights.js');
-const { Collider } = await mod('src/cloth/collider.js');
+const { Collider, colliderOptions } = await mod('src/cloth/collider.js');
 const { LiveSim } = await mod('src/cloth/live.js');
 
 const L = await bodyLoader(root);
 const garment = JSON.parse(readFileSync(`${root}/public/garments/${gname}.json`));
-const b = await L.body('female', 163, kg, JSON.parse(process.env.MANUAL ?? '{}')); // MANUAL='{"breast":22}': measurements set by hand
+const SEX = process.env.SEX ?? 'female', HT = Number(process.env.H ?? 163); // SEX=male H=178: another body
+const b = await L.body(SEX, HT, kg, JSON.parse(process.env.MANUAL ?? '{}')); // MANUAL='{"breast":22}': measurements set by hand
 const S = prepareShape(b), F = prepareBodyFit(S, b);
 const inp = clothBodyInput(S, F, { ...b, garment, size });
 const J = new DrapeJob({ garment, size, h: 2, body: { ...inp, key: `bench${kg}` } });
@@ -28,13 +29,13 @@ const R = J.finish();
 const x0 = Float32Array.from(R.x);
 const k = 100 * b.scale, heads = new Float32Array(3 * b.boneNames.length);
 b.boneNames.forEach((nm, i) => { for (let q = 0; q < 3; q++) heads[3 * i + q] = b.heads[nm][q] * k; });
-const coll = new Collider(inp, { index: b.skinIndex, weight: b.skinWeight }, b.boneNames, heads, { sdf: J.D.sdf, ...JSON.parse(process.env.COLL ?? '{}') }); // COLL='{"medial":false}': collider options
+const coll = new Collider(inp, { index: b.skinIndex, weight: b.skinWeight }, b.boneNames, heads, { sdf: J.D.sdf, ...colliderOptions(J.D.G), ...JSON.parse(process.env.COLL ?? '{}') }); // COLL='{"medial":false}': collider options
 const skin = clothSkin(R.bind, inp.tris, J.D.cloth.rep, { SI: b.skinIndex, SW: b.skinWeight, names: b.boneNames });
-const Fl = J.mesh.fields, hem = [];
-for (let i = 0; i < J.D.cloth.n; i++) if (Fl[4 * i + 2] < 1 && J.D.cloth.rep[i] === i) hem.push(i);
+const Fl = J.mesh.fields, hem = [], hemSlot = J.D.G.pattern.family === 'bottom' ? 1 : 2; // a bottom: the leg hems
+for (let i = 0; i < J.D.cloth.n; i++) if (Fl[4 * i + hemSlot] < 1 && J.D.cloth.rep[i] === i) hem.push(i);
 const { SkinFold: FoldC } = await mod('src/cloth/fold.js');
 const simFold = process.env.NOCOLLFOLD ? null : new FoldC(coll, inp.pos, { index: b.skinIndex, weight: b.skinWeight }, b.boneNames, heads); // NOCOLLFOLD=1: the cloth collides with the uncorrected body (before 2026-12-04)
-const sim = new LiveSim(J, coll, skin, b.boneNames, { fold: simFold, u0: x0, G: J.D.G, hem: Int32Array.from(hem), arms: inp.B.arm, ...(globalThis.BENCH_OPT ?? {}), ...JSON.parse(process.env.LIVE ?? '{}') }); // LIVE='{"midpoints":true}': LiveSim options
+const sim = new LiveSim(J, coll, skin, b.boneNames, { fold: simFold, u0: x0, G: J.D.G, hem: Int32Array.from(hem), arms: inp.B.arm, legs: inp.B.leg, ...(globalThis.BENCH_OPT ?? {}), ...JSON.parse(process.env.LIVE ?? '{}') }); // LIVE='{"midpoints":true}': LiveSim options
 sim.adapt = false;
 if (process.env.NOSELF) sim.self = () => {}; // NOSELF=1: no cloth-cloth collision (diagnosis)
 const arm = JSON.parse(process.env.ARM ?? 'null') ?? { armRaise_female: { sides: [1.03, 1.31].map((d) => d * Math.PI / 180) } };
@@ -84,7 +85,7 @@ if (process.env.SOFT) {
 }
 const SEQ = process.env.SEQ ? process.env.SEQ.split(',').map((c) => [c, 8]) : [['walk', 5], ['run', 4], ['armRaise', 8], ['dance', 5]];
 const st = (a) => { const s = [...a].sort((x, y) => x - y); return `${s[s.length >> 1].toFixed(2)} / ${s[Math.floor(s.length * 0.95)].toFixed(2)} / ${s.at(-1).toFixed(2)}`; };
-console.log(`${gname} ${size}, female 163 cm ${kg} kg, ${sim.n} particles, ${sim.substeps} substeps   (median / p95 / max)`);
+console.log(`${gname} ${size}, ${SEX} ${HT} cm ${kg} kg, ${sim.n} particles, ${sim.substeps} substeps   (median / p95 / max)`);
 // POKE=1: what a viewer sees without any masking: body vertices that lie OUTSIDE the cloth surface where
 // the cloth covers them. For every posed body vertex: the nearest cloth vertex (within 2 cm, more than
 // 2.5 cm from a free edge of the garment), signed distance along the cloth's outward normal.
@@ -244,7 +245,7 @@ async function slice(y, file) {
 }
 // TRACE=<clip>: which particles are fastest / deepest / on the longest edge, and their collider state
 const TR = { fast: new Map(), deep: new Map(), edge: new Map(), n: 0 };
-const PN = ['torso', 'armL', 'armR', 'legL', 'legR', 'foreL', 'foreR'];
+const PN = ['torso', 'armL', 'armR', 'legL', 'legR', 'foreL', 'foreR', 'shinL', 'shinR'];
 function trace(f) {
   const c = sim.c, n = sim.n, vk = J.D.G.mesh.vertexKind, Sl = coll.C.slots;
   let bi = -1, bv = 0, di = -1, dd = 0;
@@ -353,6 +354,7 @@ for (const [clip, secs] of SEQ) {
   if (process.env.CUFF && cuff[clip]) { const c = cuff[clip]; console.log(`${clip.padEnd(9)} LEFT CUFF: end past wrist cm ${st(c.end)}  over time ${c.end.filter((_, i) => i % 15 === 0).map((v) => v.toFixed(1)).join(' ')}  BARE FOREARM vertices ${st(c.bare)} of ${c.nf} [${c.tl.join(' ')}]  CUFF CENTRE off the forearm line cm ${st(c.off)} (along, past the wrist ${st(c.along)})  cuff radius ${st(c.rc)}  hand radius there ${st(c.rh)}  (hand widest ${c.rmax.toFixed(1)} cm at ${c.tmax.toFixed(1)} past the wrist)`); }
   if (process.env.POKE) console.log(`${clip.padEnd(9)} SKIN THROUGH CLOTH (body vertices > 0.05 cm outside the cloth, away from its edges): vertices ${st(pk.n)}  furthest cm ${st(pk.worst)}  where ${JSON.stringify(Object.fromEntries(Object.entries(pk.reg).map(([k, v]) => [k, +(v / pk.n.length).toFixed(1)])))}`);
   if (process.env.TRUTH) console.log(`${clip.padEnd(9)} UNDER THE SKIN (> 0.3 cm, posed mesh): particles ${st(tr.n)}  deepest cm ${st(tr.worst)}  where ${JSON.stringify(Object.fromEntries(Object.entries(tr.reg).map(([k, v]) => [k, +(v / tr.n.length).toFixed(1)])))}`);
+  if (process.env.HASH) { const { createHash } = await import('node:crypto'); console.log(`${clip.padEnd(9)} HASH ${createHash('sha1').update(Buffer.from(sim.c.x.buffer, sim.c.x.byteOffset, sim.c.x.byteLength)).digest('hex').slice(0, 16)} trips ${sim.trips} resets ${sim.resets}`); }
   console.log(`${clip.padEnd(9)} edge x ${st(edge)}  deep cm ${st(deep)}  fastest cm/s ${st(rel)}  hem cm ${st(hemS)}  edges>x2 ${st(over)}  inside ${st(inside)}  trips ${sim.trips - trips0}`);
 }
 console.log(`${((performance.now() - t0) / frames).toFixed(1)} ms per frame`);

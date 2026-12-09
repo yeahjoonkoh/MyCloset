@@ -17,7 +17,7 @@ const EXPORT_U = 0.075; // cm per "display px" in the exported sheet (10.5 px di
 
 /**
  * @param {HTMLElement} host   #viewport
- * @param {object} data        public/garments/tshirt.json
+ * @param {object} data        a garment JSON (public/garments/), any registered type
  * @param {{ size: string, onToggle?(open: boolean): void }} opt
  */
 export function createPatternView(host, data, opt) {
@@ -84,7 +84,10 @@ export function createPatternView(host, data, opt) {
   function render() {
     if (!st.open) return;
     const w = Math.max(200, stage.clientWidth - 16), h = Math.max(200, stage.clientHeight - 16);
-    const pxPerCm = Math.min(w / layout.w, h / layout.h);
+    // the sheet's size depends on the annotation scale (a bottom's legend is sized for its text, u = 1 / px per cm):
+    // a few fixed-point steps (a top's layout does not depend on it)
+    let pxPerCm = Math.min(w / layout.w, h / layout.h);
+    if (layout.legendCol !== undefined) for (let k = 0; k < 6; k++) { const Lk = layoutSheet(drafts, { u: 1 / pxPerCm, title: data.name }); pxPerCm = Math.min(w / Lk.w, h / Lk.h); }
     const g = st.mesh ? garmentFor(st.size) : null;
     const { svg } = patternSvg(drafts, st.size, { u: 1 / pxPerCm, mesh: g?.mesh, compare: st.compare, allowance: st.allowance, title: data.name });
     stage.innerHTML = svg;
@@ -92,7 +95,9 @@ export function createPatternView(host, data, opt) {
     const d = draft(st.size), c = d.checks;
     stats.textContent = g
       ? `Mesh ${st.h} cm: ${g.mesh.vertexCount} vertices, ${g.mesh.triangles.length / 3} triangles, min angle ${Math.min(...Object.values(g.mesh.pieces).map((p) => p.stats.minAngle)).toFixed(1)}°`
-      : `Armhole ${fmt(c.armhole)} · cap ${fmt(c.cap)} (ease ${fmt(c.capEase)}) · cap height ${c.capHeight.toFixed(1)} cm`;
+      : d.family === 'bottom'
+        ? `Waist ${fmt(c.waist)} · hip ${fmt(c.hip)} · rise ${fmt(c.frontRise)} / ${fmt(c.backRise)} · inseam ${fmt(c.inseam)} · outseam ${fmt(c.outseam)} cm`
+        : `Armhole ${fmt(c.armhole)} · cap ${fmt(c.cap)} (ease ${fmt(c.capEase)}) · cap height ${c.capHeight.toFixed(1)} cm`;
     hSel.disabled = !st.mesh;
     highlight(st.pinned);
   }

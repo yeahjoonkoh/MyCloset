@@ -49,6 +49,7 @@ uniform vec3 gZipCol;
 uniform vec4 gPatch;     // left-upper-arm patch: centre x, centre y (sleeve pattern cm), width, height (0 = none)
 uniform vec3 gPatchCol;
 uniform vec3 gPatchLine;
+uniform vec4 gInside;    // a bottom: inside fabric colour (rgb), w = 1; tops: w = 0 (the outside x 0.6)
 float gRibs(float u) { float w = fwidth(u) * 2.2; return mix(0.5 + 0.5 * sin(u * 12.566), 0.5, clamp(w, 0.0, 1.0)); }
 vec3 gFitColor(float f) {
   float t = clamp(f + 2.0, 0.0, 4.0);
@@ -67,14 +68,15 @@ const FRAG_APPLY = `
 {
   vec3 base = gMapOn > 0.5 ? gFitColor(vGFit) : diffuseColor.rgb;
   float pc = vGUV.x; // piece code: 1 front, 2 left sleeve, 3 hood, 0 other
-  // rib bands (knit ribs across the band): cuffs, waistband, hood opening
-  if (gBands.x > 0.0) {
-    float cuff = 1.0 - smoothstep(gBands.x - 0.12, gBands.x + 0.12, vGEdge.y);
+  // rib bands (knit ribs across the band): cuffs, waistband, hood opening; a bottom: only the elastic
+  // waistband (slot 2, gathered: the same ribs across the band)
+  if (gBands.x > 0.0 || gBands.y > 0.0) {
+    float cuff = gBands.x > 0.0 ? 1.0 - smoothstep(gBands.x - 0.12, gBands.x + 0.12, vGEdge.y) : 0.0;
     float hem = 1.0 - smoothstep(gBands.y - 0.12, gBands.y + 0.12, vGEdge.z);
     float open = pc > 2.5 ? 1.0 - smoothstep(gBands.z - 0.1, gBands.z + 0.1, vGEdge.x) : 0.0;
     float band = max(cuff, max(hem, open));
     base *= 1.0 - band * (0.05 + 0.10 * gRibs(open > 0.5 ? vGUV.z : vGUV.y));
-    base *= 1.0 - 0.18 * max(gLine(vGEdge.y, gBands.x, 0.05), gLine(vGEdge.z, gBands.y, 0.05)); // band seam
+    base *= 1.0 - 0.18 * max(gBands.x > 0.0 ? gLine(vGEdge.y, gBands.x, 0.05) : 0.0, gLine(vGEdge.z, gBands.y, 0.05)); // band seam
   }
   if (gMapOn < 0.5) {
     // centre-front zip: metal teeth on a darker tape, stitched both sides, the pull at the top
@@ -107,7 +109,7 @@ const FRAG_APPLY = `
   st = max(st, max(gLine(vGEdge.y, gStitch + 0.6, 0.04), gLine(vGEdge.z, gStitch + 0.6, 0.04)));
   st = max(st, 0.8 * gLine(vGEdge.w, 0.0, 0.09));
   base *= 1.0 - 0.16 * st;
-  if (vGSide < 0.0) base *= 0.6; // the inside of the garment
+  if (vGSide < 0.0) base = gInside.w > 0.5 && gMapOn < 0.5 ? gInside.rgb : base * 0.6; // the inside of the garment
   diffuseColor.rgb = base;
 }
 `;
@@ -155,7 +157,7 @@ export class ClothMesh {
         .replace('#include <common>', `#include <common>\n${FRAG_DECL}`)
         .replace('#include <alphatest_fragment>', `${FRAG_APPLY}\n#include <alphatest_fragment>`);
     };
-    mat.customProgramCacheKey = () => 'cloth-shirt-v5';
+    mat.customProgramCacheKey = () => 'cloth-shirt-v6';
     return mat;
   }
 
@@ -169,6 +171,11 @@ export class ClothMesh {
     const d = this.garment.data, f = d.fabric ?? {}, gsm = f.gsm ?? 160;
     this.thickCm = f.thicknessMm ? f.thicknessMm / 10 : (gsm >= 300 ? 0.0007 : 0.00042) * gsm;
     const rib = Boolean(f.rib);
+    if (this.garment.bottom) {
+      // a bottom: leg hems turned up twice (3 layers); the waistband a casing (2 layers) over the elastic (~1 more)
+      this.shell.gLayers.value.set(0, 2, 3, d.pattern?.waistband?.width ?? 3);
+      return;
+    }
     const rw = rib ? (typeof f.rib.width === 'object' ? Math.max(...Object.values(f.rib.width).filter((v) => typeof v === 'number' && v > 0)) : f.rib.width ?? 5) : 2;
     this.shell.gLayers.value.set(rib ? 1 : 1.5, rib ? 1 : 2, rib ? 1 : 2, rw);
   }

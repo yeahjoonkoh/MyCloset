@@ -12,7 +12,7 @@
 // - Everything still closer to the body than `gap` is pushed out along the piece's own radial
 //   direction (from the torso axis / the arm axis), never through a limb.
 
-import { sdfAt } from './sdf.js';
+import { sdfAt, sdfNormal } from './sdf.js';
 import { sliceX } from '../patternGeom.js';
 
 const TAU = 2 * Math.PI;
@@ -279,13 +279,228 @@ function placeHood(G, pieceId, B, sdf, X) {
   }
 }
 
+/**
+ * Lower-body garment (pattern.family 'bottom', leg panels: piece.wrap = { around: 'leg', side, face }).
+ *
+ * Height. Pattern y = 0 is the top of the waist edge at the side seam (anchor 'waist'), so a panel
+ * vertex goes to world height Y0 + py, with
+ *   Y0 = min(body crotch - crotchClear + crotch depth of the pattern, body natural waist):
+ * the pattern's crotch point a small clearance below the body's crotch (the rise length then gives
+ * the waist height), capped so the side waist is never placed above the natural waist (the
+ * narrowest torso band between the hips and the armpit). Below the thigh line the leg may be
+ * shortened (uniformly, down to the hem) so that the hem ends where its ring fits round the leg
+ * above the foot (+ hemMargin): a trouser longer than the leg is placed gathered on the shin, never
+ * inside the foot, and gravity lets it down onto the foot / floor.
+ *
+ * Around. Every 0.5 cm pattern level, per leg: the body's lower-body hull on that side at that height
+ * (bodyInput.js lowerHulls: the half pelvis with its inner edge on the centre plane above the crotch,
+ * the leg alone below it) offset by d. Above the body's crotch the curve is open on the centre plane:
+ * the front panel runs from its front end (rise edge on the plane), the back panel from its back end;
+ * below the crotch the curve is closed round the leg, kept `inner` cm off the centre plane, and both
+ * panels start at its innermost point (inseam on the inner side). d is solved per level so the front
+ * + back widths fill the curve exactly (as placeTorso does), so the outseam starts closed wherever
+ * the body puts it; a garment smaller than the body is spread with the stretch.
+ */
+export const BOTTOM = { crotchClear: 1.5, gap: 0.9, gapMin: 1.0, inner: 0.35, hemMargin: 1.0, gather: 3, gatherMin: 12, K: 256, dl: 0.5 };
+
+/** Interpolated hull band of one side at height y: centre + radius function of the angle. */
+function lowerBand(Lw, s, y) {
+  const S = Lw.side[s], m = Lw.m, kf = Math.min(Lw.nb - 1, Math.max(0, (y - Lw.y0) / Lw.dh));
+  const k0 = Math.min(Lw.nb - 2, Math.floor(kf)), tk = kf - k0;
+  const cx = S.c[2 * k0] * (1 - tk) + S.c[2 * k0 + 2] * tk, cz = S.c[2 * k0 + 1] * (1 - tk) + S.c[2 * k0 + 3] * tk;
+  const R = (th) => {
+    const jf = (((th / TAU) * m) % m + m) % m, j0 = Math.floor(jf), j1 = (j0 + 1) % m, tj = jf - j0;
+    const a = S.r[k0 * m + j0] * (1 - tj) + S.r[k0 * m + j1] * tj, b = S.r[(k0 + 1) * m + j0] * (1 - tj) + S.r[(k0 + 1) * m + j1] * tj;
+    return a * (1 - tk) + b * tk;
+  };
+  return { cx, cz, R };
+}
+
+/**
+ * Cloth curve of one leg side at one height for offset d into `out`: pts (x, z) along the cloth from
+ * the front end (open) / the inner point (closed) via the front, the outside and the back; cum (arc
+ * length); total. t runs inner -> front -> outer -> back (theta = sigma (t - pi/2), theta 0 = +z).
+ */
+function legCurve(band, sigma, d, open, xmin, K, out) {
+  const { cx, cz, R } = band;
+  const px = out.px, pz = out.pz, clip = out.clip;
+  for (let j = 0; j < K; j++) {
+    const th = sigma * ((TAU * j) / K - Math.PI / 2), r = R(th) + d;
+    let x = cx + r * Math.sin(th);
+    const z = cz + r * Math.cos(th);
+    clip[j] = sigma * x < xmin ? 1 : 0;
+    if (clip[j]) x = sigma * xmin;
+    px[j] = x; pz[j] = z;
+  }
+  // the run of clipped samples round j = 0 (the inner side)
+  let jA = 0, jB = 0;
+  if (clip[0]) {
+    while (jB + 1 < K && clip[jB + 1]) jB++;
+    while (jA - 1 > -K + jB && clip[(jA - 1 + K) % K]) jA--;
+  } else { // no contact with the plane: the innermost sample
+    let best = Infinity;
+    for (let j = -K / 4; j <= K / 4; j++) { const v = sigma * px[(j + K) % K]; if (v < best) { best = v; jA = jB = j; } }
+  }
+  let j0, j1;
+  if (open) { j0 = jB; j1 = jA + K; } else { const mid = Math.round(0.5 * (jA + jB)); j0 = mid; j1 = mid + K; }
+  const n = j1 - j0 + 1, P = out.P, cum = out.cum;
+  let total = 0;
+  for (let q = 0; q < n; q++) {
+    const j = ((j0 + q) % K + K) % K;
+    P[2 * q] = px[j]; P[2 * q + 1] = pz[j];
+    if (q) total += Math.hypot(P[2 * q] - P[2 * q - 2], P[2 * q + 1] - P[2 * q - 1]);
+    cum[q] = total;
+  }
+  out.n = n; out.total = total;
+  return total;
+}
+
+/** Point (x, z) at arc length a along a legCurve result (clamped to its ends). */
+function curveAt(cv, a) {
+  const { P, cum, n } = cv;
+  if (a <= 0) return [P[0], P[1]];
+  if (a >= cum[n - 1]) return [P[2 * n - 2], P[2 * n - 1]];
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] < a) lo = mid; else hi = mid; }
+  const t = (a - cum[lo]) / ((cum[hi] - cum[lo]) || 1);
+  return [P[2 * lo] + t * (P[2 * hi] - P[2 * lo]), P[2 * lo + 1] + t * (P[2 * hi + 1] - P[2 * lo + 1])];
+}
+
+const curveBuf = (K) => ({ px: new Float64Array(K), pz: new Float64Array(K), clip: new Uint8Array(K), P: new Float64Array(2 * K + 2), cum: new Float64Array(K + 1), n: 0, total: 0 });
+
+/** Lowest height (cm, from 4 cm below the ankle joint) at which a closed ring of length W fits round leg side s with clearance gap. */
+function hemFloor(B, s, W, gap) {
+  const Lw = B.lower, K = BOTTOM.K, ank = B.leg?.[s]?.ankle?.[1] ?? Lw.y0, tmp = curveBuf(K);
+  for (let y = Math.max(Lw.y0, ank - 4); y < B.crotch - 10; y += 0.5) if (legCurve(lowerBand(Lw, s, y), s ? -1 : 1, gap, false, BOTTOM.inner, K, tmp) <= W) return y;
+  return B.crotch - 10;
+}
+
+/** Offset d (>= gapMin) for which the curve length f(d) reaches target (bisection; f increases with d). */
+function solveOffsetB(f, target) {
+  let lo = BOTTOM.gapMin, hi = 40;
+  if (f(lo) >= target) return lo;
+  if (f(hi) <= target) return hi;
+  for (let it = 0; it < 40; it++) { const mid = 0.5 * (lo + hi); if (f(mid) < target) lo = mid; else hi = mid; }
+  return hi;
+}
+
+function placeBottom(G, B, sdf, X) {
+  const P = G.pattern, m = G.mesh, V = m.vertices, Lw = B.lower, K = BOTTOM.K, dl = BOTTOM.dl;
+  if (!Lw) throw new Error('placement: a bottom needs B.lower (clothBodyInput with a bottom garment)');
+  const panels = m.pieceOrder.map((id) => ({ id, pc: P.pieces[id] })).filter((q) => q.pc.wrap?.around === 'leg').map(({ id, pc }) => ({
+    id, pc, s: pc.wrap.side === 'L' ? 0 : 1, front: pc.wrap.face === 'front', cs: pc.crotchSide === '-x' ? -1 : 1,
+  }));
+  const lv = panels.find((q) => q.front).pc.levels;
+  // height rule (see above)
+  const waistY = B.girth?.waistY;
+  const Y0raw = B.crotch - BOTTOM.crotchClear - lv.crotchPoint;
+  const Y0 = Number.isFinite(waistY) ? Math.min(Y0raw, waistY) : Y0raw;
+  let ymin = Infinity, ymax = -Infinity, topFull = Infinity;
+  for (const q of panels) {
+    for (const [, y] of q.pc.outline) { ymin = Math.min(ymin, y); ymax = Math.max(ymax, y); }
+    for (const [, y] of q.pc.edges.find((e) => e.kind === 'waist').points) topFull = Math.min(topFull, y);
+  }
+  topFull -= 0.05;
+  // world height of a pattern level, per side: Y0 + py; below the thigh line gathered if the hem would end round the foot
+  const pyT = lv.thigh, pyH = lv.hem;
+  const hemW = (s) => panels.filter((q) => q.s === s).reduce((a, q) => a + q.pc.edges.find((e) => e.kind === 'hem').length, 0);
+  const yHem = [0, 1].map((s) => Math.max(Y0 + pyH, hemFloor(B, s, hemW(s), BOTTOM.gapMin) + BOTTOM.hemMargin, (B.floorY ?? -Infinity) + BOTTOM.gap));
+  // the excess E is gathered over the lowest span (gather x E of pattern length, at least gatherMin,
+  // at most up to the thigh line), where a too-long trouser leg stacks on the foot
+  const yw = (s, py) => {
+    const E = yHem[s] - (Y0 + pyH);
+    if (E <= 0) return Y0 + py;
+    const top = Math.min(pyT, pyH + Math.max(BOTTOM.gatherMin, BOTTOM.gather * E));
+    if (py >= top) return Y0 + py;
+    return Y0 + top - (top - py) * (Y0 + top - yHem[s]) / (top - pyH);
+  };
+  const nl = Math.ceil((ymax - ymin) / dl) + 1, tmp = curveBuf(K);
+  // per side, per level (bottom up): the cloth curve + each panel's slice of the level
+  const levels = [0, 1].map((s) => {
+    const sigma = s ? -1 : 1, out = new Array(nl);
+    let dPrev = BOTTOM.gapMin, kPrev = 1, slFull = null;
+    for (let l = 0; l < nl; l++) {
+      const py = Math.min(ymax - 1e-6, ymin + l * dl + 1e-6), y = yw(s, py);
+      let sl = {};
+      let wF = 0, wB = 0;
+      for (const q of panels) {
+        if (q.s !== s) continue;
+        const r = sliceX(q.pc.outline, py);
+        sl[q.id] = r;
+        if (r) { if (q.front) wF += r[1] - r[0]; else wB += r[1] - r[0]; }
+      }
+      // above the side waist (the raised back): a vertex inside its panel's slice is measured from that
+      // slice's centre end (the rise); one outside it (the side top, py ~ 0) as on the last full level
+      const own = sl;
+      if (py > topFull && slFull) sl = slFull; else if (wF > 0 && wB > 0) slFull = sl;
+      const open = y > B.crotch, xmin = open ? 0 : BOTTOM.inner, band = lowerBand(Lw, s, y);
+      let d = dPrev, k = kPrev;
+      if (py <= topFull && wF > 0 && wB > 0) { // the raised back above the side waist keeps the curve of the last full level
+        const total = wF + wB;
+        d = solveOffsetB((dd) => legCurve(band, sigma, dd, open, xmin, K, tmp), total);
+        k = Math.max(1, legCurve(band, sigma, d, open, xmin, K, tmp) / total);
+        dPrev = d; kPrev = k;
+      }
+      const cv = curveBuf(K);
+      legCurve(band, sigma, d, open, xmin, K, cv);
+      out[l] = { py, y, cv, k, sl, own, band, xmin, d };
+    }
+    return out;
+  });
+  for (const q of panels) {
+    const o = m.offsets[q.id], cnt = m.pieces[q.id].vertices.length / 2, lvS = levels[q.s], sigma = q.s ? -1 : 1;
+    for (let kk = 0; kk < cnt; kk++) {
+      const g = o + kk, px = V[2 * g], py = V[2 * g + 1];
+      const lf = Math.min(nl - 1, Math.max(0, (py - ymin) / dl));
+      const l0 = Math.min(nl - 2, Math.floor(lf)), t = lf - l0;
+      let x = 0, y = 0, z = 0, cx = 0, cz = 0, xmin = 0;
+      for (const [l, wgt] of [[l0, 1 - t], [l0 + 1, t]]) {
+        // own slice only where it still starts at the centre edge (the raised back's rise); a slice cut off
+        // at the side instead (a front waist rising to the side seam) is measured as the last full level
+        const L = lvS[l], ro = L.own[q.id], rf = L.sl[q.id], ci = q.cs > 0 ? 1 : 0;
+        const r = ro && px >= ro[0] - 0.05 && px <= ro[1] + 0.05 && (!rf || Math.abs(ro[ci] - rf[ci]) <= Math.abs(ro[1 - ci] - rf[1 - ci])) ? ro : rf;
+        const a = (r ? Math.max(0, q.cs > 0 ? r[1] - px : px - r[0]) : 0) * L.k;
+        const p = curveAt(L.cv, q.front ? a : L.cv.total - a);
+        x += wgt * p[0]; z += wgt * p[1]; y += wgt * L.y;
+        cx += wgt * L.band.cx; cz += wgt * L.band.cz;
+        if (wgt > 0) xmin = Math.max(xmin, L.xmin);
+      }
+      X[3 * g] = x; X[3 * g + 1] = y; X[3 * g + 2] = z;
+      pushOutBottom(X, g, sdf, [x - cx, 0, z - cz], sigma, xmin, B.floorY);
+    }
+  }
+  return { Y0, Y0raw, waistY, yHem, levels };
+}
+
+/**
+ * Push a leg-panel vertex out of the body to `gap` (along the SDF gradient; the radial direction
+ * where the field is flat), never across its side's limit at the centre plane (sigma x >= xmin) nor
+ * below the floor.
+ */
+function pushOutBottom(X, g, sdf, radial, sigma, xmin, floorY) {
+  const n = [0, 0, 0], rl = Math.hypot(radial[0], radial[2]) || 1;
+  for (let s = 0; s < 60; s++) {
+    const x = X[3 * g], y = X[3 * g + 1], z = X[3 * g + 2];
+    if (sdfAt(sdf, x, y, z) >= BOTTOM.gap) break;
+    const gl = sdfNormal(sdf, x, y, z, n);
+    const flat = gl < 0.1;
+    X[3 * g] += 0.25 * (flat ? radial[0] / rl : n[0]); X[3 * g + 1] += flat ? 0 : 0.25 * n[1]; X[3 * g + 2] += 0.25 * (flat ? radial[2] / rl : n[2]);
+    if (sigma * X[3 * g] < xmin) X[3 * g] = sigma * xmin;
+  }
+  if (Number.isFinite(floorY) && X[3 * g + 1] < floorY + BOTTOM.gap) X[3 * g + 1] = floorY + BOTTOM.gap;
+}
+
 /** Place every piece. Returns positions (cm, 3 per global vertex) + numbers. */
 export function placePattern(G, B, sdf) {
   const X = new Float64Array(3 * G.mesh.vertexCount);
-  placeTorso(G, B, sdf, X);
-  placeSleeve(G, 'sleeveL', 0, B, sdf, X);
-  placeSleeve(G, 'sleeveR', 1, B, sdf, X);
-  for (const id of ['hoodL', 'hoodR']) if (G.mesh.offsets[id] !== undefined) placeHood(G, id, B, sdf, X);
+  let info = null;
+  if (G.pattern.family === 'bottom') info = placeBottom(G, B, sdf, X);
+  else {
+    placeTorso(G, B, sdf, X);
+    placeSleeve(G, 'sleeveL', 0, B, sdf, X);
+    placeSleeve(G, 'sleeveR', 1, B, sdf, X);
+    for (const id of ['hoodL', 'hoodR']) if (G.mesh.offsets[id] !== undefined) placeHood(G, id, B, sdf, X);
+  }
   let inside = 0, minD = Infinity, maxGap = 0;
   for (let g = 0; g < G.mesh.vertexCount; g++) {
     const d = sdfAt(sdf, X[3 * g], X[3 * g + 1], X[3 * g + 2]);
@@ -293,5 +508,5 @@ export function placePattern(G, B, sdf) {
     if (d < 0) inside++;
   }
   for (const s of G.mesh.seams) for (const [a, b] of s.pairs) maxGap = Math.max(maxGap, Math.hypot(X[3 * a] - X[3 * b], X[3 * a + 1] - X[3 * b + 1], X[3 * a + 2] - X[3 * b + 2]));
-  return { X, inside, minD, maxGap };
+  return info ? { X, inside, minD, maxGap, info } : { X, inside, minD, maxGap };
 }

@@ -1,10 +1,10 @@
-// Demo shopping cart (public/garments/cart.json): every item is a t-shirt product made from a base
-// garment JSON with its own name, colour, fit type, price and a size-chart delta. buildItemGarment()
-// returns a complete garment JSON (same schema as tshirt.json) that Garment.setData() can wear.
+// Demo shopping cart (public/garments/cart.json): every item is a product (t-shirt, hoodie, trousers,
+// shorts) made from a base garment JSON with its own name, colour, fit type, price and a size-chart
+// delta. buildItemGarment() returns a complete garment JSON (the base's schema) that Garment.setData() can wear.
 
 const round1 = (x) => Math.round(x * 10) / 10;
 
-/** Darker shade for the inside of the shirt. */
+/** Darker shade for the inside of the garment. */
 function shade(hex, k = 0.78) {
   const n = parseInt(hex.slice(1), 16);
   const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v * k));
@@ -27,10 +27,9 @@ export function buildItemGarment(base, item) {
       else if (v && typeof v === 'object') for (const s of Object.keys(v)) v[s] = round1(v[s] + d);
       else throw new Error(`cart item ${item.id}: unknown pattern parameter ${k}`);
     } else {
-      for (const s of g.sizes) {
-        if (typeof s[key] !== 'number') throw new Error(`cart item ${item.id}: unknown size measurement ${key}`);
-        s[key] = round1(s[key] + d);
-      }
+      // a measurement some sizes / types do not have (shorts: no knee) is left out there; a key no size has is an error
+      if (!g.sizes.some((s) => typeof s[key] === 'number')) throw new Error(`cart item ${item.id}: unknown size measurement ${key}`);
+      for (const s of g.sizes) if (typeof s[key] === 'number') s[key] = round1(s[key] + d);
     }
   }
   if (item.recommendMinEase) Object.assign(g.fit.recommend.minEase, item.recommendMinEase);

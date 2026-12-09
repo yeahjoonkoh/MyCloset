@@ -23,6 +23,9 @@ export const COLLIDE = {
   medial: true,     // opposing parts: cloth on the interface for any wedge angle (false: only self-locking wedges)
   oppose: -0.2,     // two parts whose normals' dot is below this face each other (a crease)
   ownSide: false,   // true: between an arm and the torso a layer collides with its own part only (tried: deep in the other part, 3 cm push-outs when the pair stops opposing)
+  exactPush: false, // true: the push-outs of several non-opposing parts at one particle are not summed (project; a bottom: colliderOptions)
+  facing: false,    // true: two opposed parts pinch the cloth only where their surfaces face each other (not on a convex corner: the front of a bent knee; a bottom)
+  legs: 'joint',    // 'joint': thigh + shin one part per leg, feet carried by the shin (tops); 'split': LEG_PARTS (a bottom, colliderOptions)
 };
 export const PARTS = [ // index order matters: live.js prefers 0 (torso) for body pieces, 1 / 2 for the sleeves
   { name: 'torso', bones: ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'RightShoulder'] },
@@ -37,13 +40,39 @@ export const PARTS = [ // index order matters: live.js prefers 0 (torso) for bod
   { name: 'foreL', bones: ['LeftForeArm', 'LeftHand'], reach: 10 },
   { name: 'foreR', bones: ['RightForeArm', 'RightHand'], reach: 10 },
 ];
+// A bottom (trousers, shorts: COLLIDE.legs 'split', colliderOptions): each leg is two parts, the thigh
+// (3 / 4) and the shin with the foot (7 / 8), and the foot and toe are bones of their own. A bent knee
+// is then a crease between two parts (as the elbow), not a fold inside one field: with thigh and shin in
+// one grid the cloth at the back of a bent knee had no side to go to and the knee came through it in the
+// run. Trouser hems lie on the feet: with the foot carried rigidly by the shin (the tops' collider), a
+// pointed or flexed foot went through the hem.
+export const LEG_PARTS = [
+  ...PARTS.slice(0, 3),
+  { name: 'legL', bones: ['LeftUpLeg'] },
+  { name: 'legR', bones: ['RightUpLeg'] },
+  ...PARTS.slice(5),
+  { name: 'shinL', bones: ['LeftLeg', 'LeftFoot', 'LeftToeBase'] },
+  { name: 'shinR', bones: ['RightLeg', 'RightFoot', 'RightToeBase'] },
+];
 const ARMS = new Set([1, 2, 5, 6]); // upper arms, forearms (PARTS indices)
 const SAME_LIMB = { 1: 5, 5: 1, 2: 6, 6: 2 }; // upper arm <-> forearm of the same arm (the elbow crease)
-const ORDER_ALL = PARTS.map((_, k) => k);
-const ORDER = PARTS.map((_, p) => { const first = [p, ...(SAME_LIMB[p] !== undefined ? [SAME_LIMB[p]] : [])]; return [...first, ...ORDER_ALL.filter((k) => !first.includes(k))]; });
+const SAME_LIMB_LEGS = { ...SAME_LIMB, 3: 7, 7: 3, 4: 8, 8: 4 }; // ... and thigh <-> shin (the knee crease)
+/** Search order per preferred part: the own part, the other part of the same limb, then the rest in index order. */
+const orders = (parts, same) => { const all = parts.map((_, k) => k); return { all, by: parts.map((_, p) => { const first = [p, ...(same[p] !== undefined ? [same[p]] : [])]; return [...first, ...all.filter((k) => !first.includes(k))]; }) }; };
+const TOPS = orders(PARTS, SAME_LIMB);
+// a bottom: a thigh particle looks at its thigh, the pelvis (torso) and the other thigh before its shin (the
+// inseam between two thighs and the crotch need all three); a shin particle at its shin, its thigh, the
+// other shin, the other thigh
+const SPLIT = (() => { const o = orders(LEG_PARTS, SAME_LIMB_LEGS); o.by[3] = [3, 0, 4, 7, 8, 1, 2, 5, 6]; o.by[4] = [4, 0, 3, 8, 7, 1, 2, 5, 6]; o.by[7] = [7, 3, 8, 4, 0, 1, 2, 5, 6]; o.by[8] = [8, 4, 7, 3, 0, 1, 2, 5, 6]; o.by[0] = [0, 3, 4, 7, 8, 1, 2, 5, 6]; return o; })();
 export const FAR = 1.35; // cm (rest distance; the part grids know distances up to their 1.5 cm band)
 const NEXT = { Hips: 'Spine', Spine: 'Spine1', Spine1: 'Spine2', Spine2: 'Neck', Neck: 'Head', LeftShoulder: 'LeftArm', RightShoulder: 'RightArm',
   LeftArm: 'LeftForeArm', RightArm: 'RightForeArm', LeftForeArm: 'LeftHand', RightForeArm: 'RightHand', LeftUpLeg: 'LeftLeg', RightUpLeg: 'RightLeg' };
+const NEXT_FEET = { ...NEXT, LeftLeg: 'LeftFoot', RightLeg: 'RightFoot', LeftFoot: 'LeftToeBase', RightFoot: 'RightToeBase' };
+
+/** Collider options for a garment pattern (buildGarmentPattern): a bottom splits the legs at the knee, has feet and tracks 4 parts per particle. */
+export function colliderOptions(G) {
+  return G?.pattern?.family === 'bottom' ? { legs: 'split', slots: 4, exactPush: true, facing: true } : {};
+}
 
 const _r = new Float64Array(3), _q = new Float64Array(3), _g = new Float64Array(3);
 const _c = new Float64Array(8 * 8); // contacts of one particle (project)
@@ -67,16 +96,18 @@ export class Collider {
     // thumb curl and swing by centimetres. A long sleeve's cuff lies over the hand, and the thumb and
     // knuckles came through it (2026-12-04, hoodie M: 780 hand vertices outside the sleeve per frame
     // in the run). They belong to the forearm part of their side.
-    const remap = boneRemap(names, {}, { fingers: C.fingers }), toHand = boneRemap(names);
+    const split = C.legs === 'split', PL = split ? LEG_PARTS : PARTS, next = split ? NEXT_FEET : NEXT;
+    this.order = split ? SPLIT : TOPS; this.same = split ? SAME_LIMB_LEGS : SAME_LIMB;
+    const remap = boneRemap(names, {}, { fingers: C.fingers, feet: split }), toHand = boneRemap(names, {}, { feet: split });
     const at = new Map(names.map((n, i) => [n, i]));
     const partOf = new Int8Array(nb).fill(-1);
-    PARTS.forEach((p, k) => p.bones.forEach((n) => { if (at.has(n)) partOf[at.get(n)] = k; }));
+    PL.forEach((p, k) => p.bones.forEach((n) => { if (at.has(n)) partOf[at.get(n)] = k; }));
     for (let b = 0; b < nb; b++) partOf[b] = partOf[toHand[b]];
-    const partBones = PARTS.map((p, k) => names.map((n, b) => b).filter((b) => p.bones.includes(names[b]) || (C.fingers && toHand[b] !== b && remap[b] === b && partOf[b] === k && /Hand./.test(names[b]))));
-    const nextOf = (n) => { const f = /^(.*Hand[A-Za-z]+)([12])$/.exec(n); return f ? `${f[1]}${Number(f[2]) + 1}` : NEXT[n]; };
+    const partBones = PL.map((p, k) => names.map((n, b) => b).filter((b) => p.bones.includes(names[b]) || (C.fingers && toHand[b] !== b && remap[b] === b && partOf[b] === k && /Hand./.test(names[b]))));
+    const nextOf = (n) => { const f = /^(.*Hand[A-Za-z]+)([12])$/.exec(n); return f ? `${f[1]}${Number(f[2]) + 1}` : next[n]; };
     // clusters and part weights per vertex
     this.clusters = new ClusterSet();
-    const vclu = new Uint16Array(nv), pw = new Float32Array(PARTS.length * nv), dom = new Int16Array(nv).fill(-1);
+    const vclu = new Uint16Array(nv), pw = new Float32Array(PL.length * nv), dom = new Int16Array(nv).fill(-1);
     for (let v = 0; v < nv; v++) {
       vclu[v] = this.clusters.add(skin.index, skin.weight, 4 * v, remap);
       let bw = 0;
@@ -90,7 +121,7 @@ export class Collider {
     this.clusters.finalize();
     if (this.clusters.count >= NONE) throw new Error('too many skin clusters');
     // part triangles (overlapping at the joints) and grids
-    this.parts = PARTS.map((p, k) => {
+    this.parts = PL.map((p, k) => {
       const tris = [];
       for (let t = 0; t < body.tris.length; t += 3) {
         const a = body.tris[t], b = body.tris[t + 1], c = body.tris[t + 2], o = k * nv;
@@ -221,7 +252,7 @@ export class Collider {
       // search order: the particle's own part, the other part of the same arm (a sleeve's upper arm /
       // forearm), then the rest. In index order the slots could fill up with the torso, the upper arm
       // and a leg before the forearm inside a long sleeve was ever looked at (it then passed through)
-      const order = this.pref ? ORDER[this.pref[i]] : ORDER_ALL;
+      const order = this.pref ? this.order.by[this.pref[i]] : this.order.all;
       for (let q = 0; q < order.length && used < S; q++) {
         const k = order[q];
         const g = parts[k].grid;
@@ -343,7 +374,18 @@ export class Collider {
         const dd = _c[8 * q] * _c[8 * r] + _c[8 * q + 1] * _c[8 * r + 1] + _c[8 * q + 2] * _c[8 * r + 2];
         if (dd < dot) { dot = dd; a = q; b = r; }
       }
-      if (b >= 0 && dot < this.C.oppose) {
+      // (a bottom, C.facing: the two surfaces must also face each other, each in front of the other's
+      // tangent plane (surface points x - d n). At the FRONT of a knee bent past ~110 degrees the thigh's and the
+      // shin's normals are opposed too, but the corner is convex: taken as a crease, the cloth there was
+      // pulled onto the "interface" inside the knee and its inside showed as a lip across the kneecap.)
+      let facing = true;
+      if (b >= 0 && this.C.facing) {
+        const A = 8 * a, Bq = 8 * b, da = thick - _c[A + 3], db = thick - _c[Bq + 3];
+        const ex = _c[A] * da - _c[Bq] * db, ey = _c[A + 1] * da - _c[Bq + 1] * db, ez = _c[A + 2] * da - _c[Bq + 2] * db; // s_b - s_a
+        // (inside both: the two skinned volumes overlap, a closed crease, as behind the bent knee or in the groin)
+        facing = (da < 0 && db < 0) || (ex * _c[A] + ey * _c[A + 1] + ez * _c[A + 2] > -0.1 && -(ex * _c[Bq] + ey * _c[Bq + 1] + ez * _c[Bq + 2]) > -0.1);
+      }
+      if (b >= 0 && dot < this.C.oppose && facing) {
         this.pinched++;
         const A = 8 * a, Bq = 8 * b, pa = _c[A + 3], pb = _c[Bq + 3];
         // between an arm and the torso each layer stays on its own skin: the sleeve on the arm, the
@@ -353,7 +395,7 @@ export class Collider {
         // overlap a barrier: cloth could leave the armpit but never slide back in.
         const ownL = this.pref && !this.junction?.[i] ? this.pref[i] : -1;
         const ka0 = _c[A + 7], kb0 = _c[Bq + 7];
-        const oa = ownL >= 0 && (ka0 === ownL || SAME_LIMB[ka0] === ownL), ob = ownL >= 0 && (kb0 === ownL || SAME_LIMB[kb0] === ownL);
+        const SL = this.same, oa = ownL >= 0 && (ka0 === ownL || SL[ka0] === ownL), ob = ownL >= 0 && (kb0 === ownL || SL[kb0] === ownL);
         if (this.C.ownSide && oa !== ob && (ARMS.has(ka0) || ARMS.has(kb0))) _c[(oa ? Bq : A) + 3] = 0;
         else if (dot < lock || this.C.medial) {
           // gripped: onto the interface (equal depth in both), carried by the mean surface motion
@@ -367,7 +409,7 @@ export class Collider {
           // layers slide on each other in the armpit (carried by the mean of both skins, the layers were
           // dragged apart from their own cloth outside the pinch). The armhole seam belongs to both.
           const own = this.pref && !this.junction?.[i] ? this.pref[i] : -1;
-          const isOwn = (k) => own >= 0 && (k === own || SAME_LIMB[k] === own);
+          const isOwn = (k) => own >= 0 && (k === own || SL[k] === own);
           const wa = isOwn(_c[A + 7]) && !isOwn(_c[Bq + 7]) ? 1 : isOwn(_c[Bq + 7]) && !isOwn(_c[A + 7]) ? 0 : 0.5, wb = 1 - wa;
           const ux = wa * _c[A + 4] + wb * _c[Bq + 4], uy = wa * _c[A + 5] + wb * _c[Bq + 5], uz = wa * _c[A + 6] + wb * _c[Bq + 6];
           // friction: the depth that counts is the skin offset on each side, not how far the two
@@ -393,8 +435,18 @@ export class Collider {
           _c[A + 3] = ka; _c[Bq + 3] = kb; // applied below as two pushes
         }
       }
+      // (exact: every depth was measured at the same point; overlapping parts share the skin where they
+      // overlap (the seat is in the torso and the thigh part), so a second push along the same normal
+      // counts only what the first did not already do. Without it a tight cloth on the seat was pushed
+      // out by twice its depth every other substep and pulled back by its tension in between: a
+      // period-2 shake (70 cm/s at 0.1 mm) that never let a bottom come to rest and walked the
+      // waistband down the hips (2.5 cm in 10 s of walking). colliderOptions; tops keep the summed push.)
+      const exact = this.C.exactPush;
+      let ux0 = 0, uy0 = 0, uz0 = 0;
       for (let q = 0; q < nc; q++) {
-        const c = 8 * q, nx = _c[c], ny = _c[c + 1], nz = _c[c + 2], pen = _c[c + 3];
+        const c = 8 * q, nx = _c[c], ny = _c[c + 1], nz = _c[c + 2];
+        let pen = _c[c + 3];
+        if (exact && pen > 0) { pen -= ux0 * nx + uy0 * ny + uz0 * nz; if (!(pen > 0)) continue; ux0 += pen * nx; uy0 += pen * ny; uz0 += pen * nz; }
         if (!(pen > 0)) continue;
         x[ix] += pen * nx; x[ix + 1] += pen * ny; x[ix + 2] += pen * nz;
         const ux = _c[c + 4], uy = _c[c + 5], uz = _c[c + 6];
