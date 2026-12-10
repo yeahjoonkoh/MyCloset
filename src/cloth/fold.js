@@ -24,6 +24,7 @@ export const FOLD = {
   nearLegCm: 30,   // ... or of the hip joint (the thigh against the lower belly, the groin)
   mixed: 0.2,      // ... with less than this skin weight on the other part's bones
   mixedLeg: 0.45,  // ... (belly against the thigh: the groin crease itself, half thigh by weight, stays)
+  midline: true,   // a thigh pushes only skin on its own side of the body's midline (compute; false: as before 2026-12-10)
 };
 
 export class SkinFold {
@@ -158,7 +159,13 @@ export class SkinFold {
         // weights blend, and those are exactly the belly vertices the thigh hits first)
         const side = only[s] - 3, o = 12 * this.legBone[side], dx = x[3 * s] - B[o + 3], dy = x[3 * s + 1] - B[o + 7], dz = x[3 * s + 2] - B[o + 11];
         const rx = B[o] * dx + B[o + 4] * dy + B[o + 8] * dz, ry = B[o + 1] * dx + B[o + 5] * dy + B[o + 9] * dz, rz = B[o + 2] * dx + B[o + 6] * dy + B[o + 10] * dz;
-        const rho = this._rho(parts[only[s]].grid, this.legAxis[side], rx, ry, rz, n);
+        // (only on its own side of the body's midline, x = 0 in the thigh's rest space: the thigh part is closed by a
+        // cap over the cut at the hip, and with the thigh swung back in the run the lower back / sacrum maps past the
+        // midline into that capped interior. It was pushed 2 - 4 cm sideways and back while its mirror vertex 2 cm away
+        // was not moved: a step in the drawn skin over the sacrum, through the seat of the trousers (2026-12-10, 178/75 M
+        // run). Faded out over 1 cm either side of the midline, so a vertex crossing it does not jump.)
+        const mid = C.midline ? Math.min(1, Math.max(0, 0.5 + (side === 0 ? rx : -rx) / 2)) : 1;
+        const rho = mid > 0 ? this._rho(parts[only[s]].grid, this.legAxis[side], rx, ry, rz, n) : 99;
         d = 9;
         if (rho < 90) {
           // soft tissue against a firm thigh: the belly is pushed straight away from the thigh's axis.
@@ -166,7 +173,7 @@ export class SkinFold {
           // distance (the belly bulges over the thigh instead of being cut by it). What the same
           // rule gives in the rest pose is subtracted: the standing body is unchanged.
           const e = C.softCm, gap = rho < 0 ? C.gapCm * Math.min(1, -rho / C.onsetCm) : 0, soft = this.known[s] ? 0.5 * (-rho + Math.sqrt(rho * rho + e * e)) + gap : (rho < 0 ? -rho + gap : 0);
-          legPush = Math.min(C.maxLegCm, (soft - this.rest[s]) * this.taper[s]);
+          legPush = Math.min(C.maxLegCm, (soft - this.rest[s]) * this.taper[s] * mid);
           if (legPush > 0.02) { d = -legPush; const ux = n[0], uy = n[1], uz = n[2]; n[0] = B[o] * ux + B[o + 1] * uy + B[o + 2] * uz; n[1] = B[o + 4] * ux + B[o + 5] * uy + B[o + 6] * uz; n[2] = B[o + 8] * ux + B[o + 9] * uy + B[o + 10] * uz; } else legPush = -1;
         }
       } else d = q.probe(s, x, n);

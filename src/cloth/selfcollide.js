@@ -187,3 +187,189 @@ export function makeTriangleContact(c, opt = {}) {
   run.stats = stats;
   return run;
 }
+
+// Layered cloth contact for a bottom in motion (WP26g, live.js BOTTOM.layers): the vertex-triangle contact
+// above with a cheap broad phase. Candidates (particle, triangle) come from particle pairs: every `every`
+// substeps the particles are hashed in cells of `reach` cm; a pair closer than that which is not
+// neighbouring in the material (as the particle repulsion: other weld group, other piece or `skip` cm apart
+// on the pattern) gives each particle the other's triangles whose box (+ `margin`) holds it. A point within
+// h of a triangle's face is within the triangle's corner distance (~1.2 cm on the 2 cm mesh) + h of one of
+// its corners, so `reach` covers it with the motion until the next broad pass. The narrow pass runs every
+// substep after the body contact, with the side memory of makeTriangleContact. The particle repulsion
+// (dist) is applied to the same pairs.
+export function makeLayerContact(c, G, opt = {}) {
+  const { dist, skip } = { ...SELF, ...opt };
+  const every = opt.every ?? 3, reach = opt.reach ?? 2.0, h = opt.h ?? 0.4, margin = opt.margin ?? 0.8, maxDepth = opt.maxDepth ?? 1.2;
+  const n = c.n, rep = c.rep, T0 = c.tris, V = G.mesh.vertices, piece = G.mesh.vertexPiece, act = new Int32Array(n);
+  // the particles this pass moved (run.moved, { at, n }): live.js applies the body contact to them again
+  const moved = new Int32Array(n), seen = new Int32Array(n).fill(-1);
+  let nm = 0, pass = 0;
+  const mark = (k) => { if (seen[k] !== pass) { seen[k] = pass; moved[nm++] = k; } };
+  const tl = [];
+  for (let t = 0; t < T0.length; t += 3) { const a = rep[T0[t]], b = rep[T0[t + 1]], e = rep[T0[t + 2]]; if (a !== b && b !== e && a !== e) tl.push(a, b, e); }
+  const T = Int32Array.from(tl), nt = T.length / 3;
+  // triangles of each particle (CSR)
+  const vtS = new Int32Array(n + 1);
+  for (let q = 0; q < T.length; q++) vtS[T[q] + 1]++;
+  for (let i = 0; i < n; i++) vtS[i + 1] += vtS[i];
+  const vt = new Int32Array(T.length), fill = vtS.slice(0, n);
+  for (let q = 0; q < T.length; q++) vt[fill[T[q]]++] = (q / 3) | 0;
+  const parts = Int32Array.from({ length: n }, (_, i) => i).filter((i) => rep[i] === i);
+  const inv = 1 / reach, next = new Int32Array(n), cell = new Int32Array(n), ahead = new Int32Array(13);
+  let grid = new Int32Array(1 << 16);
+  let pa = new Int32Array(4096), pb = new Int32Array(4096), np = 0;
+  const deg = new Int32Array(n + 1), adj = { a: new Int32Array(8192) };
+  const stamp = new Int32Array(nt).fill(-1);
+  let candI = new Int32Array(4096), candT = new Int32Array(4096), nc = 0;
+  const xs = new Float64Array(3 * n);
+  const d2 = dist * dist, s2 = skip * skip, r2 = reach * reach;
+  let tick = 0, ready = false;
+  const stats = { passes: 0, broad: 0, pairs: 0, cand: 0, pushes: 0 };
+  const grow = (A) => { const N = new Int32Array(2 * A.length); N.set(A); return N; };
+  const addCand = (i, t) => { if (nc === candI.length) { candI = grow(candI); candT = grow(candT); } candI[nc] = i; candT[nc] = t; nc++; };
+  const broad = (cl) => {
+    const x = cl.x, w = cl.w, mu = cl.P?.selfFriction ?? 0, pv = mu > 0 ? cl.selfPrev : null;
+    // particles in a dense grid of reach-cm cells over their bounding box (+ one empty cell all round)
+    let na = 0, x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let q = 0; q < parts.length; q++) {
+      const i = parts[q];
+      if (w[i] === 0) continue;
+      act[na++] = i;
+      const px = x[3 * i], py = x[3 * i + 1], pz = x[3 * i + 2];
+      if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
+    }
+    if (!na) { np = 0; nc = 0; return; }
+    const gx = Math.floor((x1 - x0) * inv) + 3, gy = Math.floor((y1 - y0) * inv) + 3, gz = Math.floor((z1 - z0) * inv) + 3, gxy = gx * gy, ncell = gxy * gz;
+    if (grid.length < ncell) grid = new Int32Array(ncell);
+    grid.fill(-1, 0, ncell);
+    for (let q = 0; q < na; q++) {
+      const i = act[q], cc = (((x[3 * i] - x0) * inv) | 0) + 1 + gx * ((((x[3 * i + 1] - y0) * inv) | 0) + 1) + gxy * ((((x[3 * i + 2] - z0) * inv) | 0) + 1);
+      cell[i] = cc; next[i] = grid[cc]; grid[cc] = i;
+    }
+    // own cell (j after i in its list) + the 13 cells "ahead": every pair once
+    for (let k = 0, e = 0; e < 3; e++) for (let b2 = 0; b2 < 3; b2++) for (let a2 = 0; a2 < 3; a2++) { const dz = e - 1, dy = b2 - 1, dx = a2 - 1; if (dz > 0 || (dz === 0 && (dy > 0 || (dy === 0 && dx > 0)))) ahead[k++] = dx + gx * dy + gxy * dz; }
+    np = 0;
+    for (let q = 0; q < na; q++) {
+      const i = act[q], cc = cell[i], pix = x[3 * i], piy = x[3 * i + 1], piz = x[3 * i + 2], pci = piece[i], ui = V[2 * i], vi = V[2 * i + 1];
+      for (let k = -1; k < 13; k++) {
+        let j = k < 0 ? next[i] : grid[cc + ahead[k]];
+        for (; j >= 0; j = next[j]) {
+          const dx = x[3 * j] - pix, dy = x[3 * j + 1] - piy, dz = x[3 * j + 2] - piz;
+          const l2 = dx * dx + dy * dy + dz * dz;
+          if (l2 >= r2 || l2 < 1e-12) continue;
+          if (pci === piece[j] && (ui - V[2 * j]) ** 2 + (vi - V[2 * j + 1]) ** 2 < s2) continue;
+          if (np === pa.length) { pa = grow(pa); pb = grow(pb); }
+          pa[np] = i; pb[np] = j; np++;
+          if (l2 >= d2) continue;
+          // particle repulsion (makeParticleContact)
+          const l = Math.sqrt(l2), ws = w[i] + w[j], kk = (dist - l) / l / ws;
+          x[3 * i] -= w[i] * kk * dx; x[3 * i + 1] -= w[i] * kk * dy; x[3 * i + 2] -= w[i] * kk * dz;
+          x[3 * j] += w[j] * kk * dx; x[3 * j + 1] += w[j] * kk * dy; x[3 * j + 2] += w[j] * kk * dz;
+          if (pv) {
+            const nx = dx / l, ny = dy / l, nz = dz / l, corr = dist - l;
+            const rx = (x[3 * j] - pv[3 * j]) - (x[3 * i] - pv[3 * i]), ry = (x[3 * j + 1] - pv[3 * j + 1]) - (x[3 * i + 1] - pv[3 * i + 1]), rz = (x[3 * j + 2] - pv[3 * j + 2]) - (x[3 * i + 2] - pv[3 * i + 2]);
+            const rn = rx * nx + ry * ny + rz * nz, tx = rx - rn * nx, ty = ry - rn * ny, tz = rz - rn * nz, tlen = Math.sqrt(tx * tx + ty * ty + tz * tz);
+            if (tlen > 1e-12) {
+              const f = Math.min(1, (mu * corr) / tlen) / ws;
+              x[3 * i] += w[i] * f * tx; x[3 * i + 1] += w[i] * f * ty; x[3 * i + 2] += w[i] * f * tz;
+              x[3 * j] -= w[j] * f * tx; x[3 * j + 1] -= w[j] * f * ty; x[3 * j + 2] -= w[j] * f * tz;
+            }
+          }
+        }
+      }
+    }
+    // partners per particle (CSR), then each particle's candidate triangles: its partners' triangles whose box + margin holds it
+    deg.fill(0);
+    for (let q = 0; q < np; q++) { deg[pa[q] + 1]++; deg[pb[q] + 1]++; }
+    for (let i = 0; i < n; i++) deg[i + 1] += deg[i];
+    if (adj.a.length < 2 * np) adj.a = new Int32Array(4 * np);
+    const A = adj.a, at = fill; at.set(deg.subarray(0, n));
+    for (let q = 0; q < np; q++) { A[at[pa[q]]++] = pb[q]; A[at[pb[q]]++] = pa[q]; }
+    nc = 0;
+    const r = h + margin;
+    for (let i = 0; i < n; i++) {
+      if (deg[i] === deg[i + 1]) continue;
+      const px = x[3 * i], py = x[3 * i + 1], pz = x[3 * i + 2];
+      for (let s = deg[i]; s < deg[i + 1]; s++) {
+        const j = A[s];
+        for (let u = vtS[j]; u < vtS[j + 1]; u++) {
+          const t = vt[u];
+          if (stamp[t] === i) continue;
+          stamp[t] = i;
+          const ta = 3 * T[3 * t], tb = 3 * T[3 * t + 1], te = 3 * T[3 * t + 2];
+          if (ta === 3 * i || tb === 3 * i || te === 3 * i) continue;
+          const xa = x[ta], xb = x[tb], xe = x[te];
+          if ((px < xa - r && px < xb - r && px < xe - r) || (px > xa + r && px > xb + r && px > xe + r)) continue;
+          const ya = x[ta + 1], yb = x[tb + 1], ye = x[te + 1];
+          if ((py < ya - r && py < yb - r && py < ye - r) || (py > ya + r && py > yb + r && py > ye + r)) continue;
+          const za = x[ta + 2], zb = x[tb + 2], ze = x[te + 2];
+          if ((pz < za - r && pz < zb - r && pz < ze - r) || (pz > za + r && pz > zb + r && pz > ze + r)) continue;
+          addCand(i, t);
+        }
+      }
+    }
+    stats.broad++; stats.pairs += np; stats.cand += nc;
+  };
+  const narrow = (cl) => {
+    const x = cl.x, w = cl.w, mu = cl.P?.selfFriction ?? 0, P = cl.selfPrev;
+    let pushes = 0;
+    nm = 0;
+    for (let q = 0; q < nc; q++) {
+      const i = candI[q], t = candT[q], A = T[3 * t], B = T[3 * t + 1], E = T[3 * t + 2], a = 3 * A, b = 3 * B, e = 3 * E, ix = 3 * i;
+      const ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2], vx = x[e] - x[a], vy = x[e + 1] - x[a + 1], vz = x[e + 2] - x[a + 2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
+      if (!(nl > 1e-9)) continue;
+      nx /= nl; ny /= nl; nz /= nl;
+      const px = x[ix] - x[a], py = x[ix + 1] - x[a + 1], pz = x[ix + 2] - x[a + 2], dp = px * nx + py * ny + pz * nz;
+      if (dp >= h || dp <= -h - maxDepth) continue;
+      const sux = xs[b] - xs[a], suy = xs[b + 1] - xs[a + 1], suz = xs[b + 2] - xs[a + 2], svx = xs[e] - xs[a], svy = xs[e + 1] - xs[a + 1], svz = xs[e + 2] - xs[a + 2];
+      const mx = suy * svz - suz * svy, my = suz * svx - sux * svz, mz = sux * svy - suy * svx;
+      let s = (xs[ix] - xs[a]) * mx + (xs[ix + 1] - xs[a + 1]) * my + (xs[ix + 2] - xs[a + 2]) * mz >= 0 ? 1 : -1;
+      if (nx * mx + ny * my + nz * mz < 0) s = -s;
+      const sd = s * dp;
+      if (sd >= h || sd <= -maxDepth) continue;
+      const d00 = ux * ux + uy * uy + uz * uz, d01 = ux * vx + uy * vy + uz * vz, d11 = vx * vx + vy * vy + vz * vz, den = d00 * d11 - d01 * d01;
+      if (!(den > 1e-12)) continue;
+      const qx = px - dp * nx, qy = py - dp * ny, qz = pz - dp * nz, d20 = qx * ux + qy * uy + qz * uz, d21 = qx * vx + qy * vy + qz * vz;
+      const b1 = (d11 * d20 - d01 * d21) / den, b2 = (d00 * d21 - d01 * d20) / den, b0 = 1 - b1 - b2;
+      if (b0 < 0 || b1 < 0 || b2 < 0) continue;
+      const wi = w[i], wa = w[A], wb = w[B], we = w[E], W = wi + b0 * b0 * wa + b1 * b1 * wb + b2 * b2 * we;
+      if (!(W > 0)) continue;
+      const lam = (h - sd) / W;
+      const gx = s * nx * lam, gy = s * ny * lam, gz = s * nz * lam;
+      x[ix] += wi * gx; x[ix + 1] += wi * gy; x[ix + 2] += wi * gz;
+      x[a] -= wa * b0 * gx; x[a + 1] -= wa * b0 * gy; x[a + 2] -= wa * b0 * gz;
+      x[b] -= wb * b1 * gx; x[b + 1] -= wb * b1 * gy; x[b + 2] -= wb * b1 * gz;
+      x[e] -= we * b2 * gx; x[e + 1] -= we * b2 * gy; x[e + 2] -= we * b2 * gz;
+      pushes++;
+      mark(i); mark(A); mark(B); mark(E);
+      if (mu > 0 && P) {
+        const rx = (x[ix] - P[ix]) - (b0 * (x[a] - P[a]) + b1 * (x[b] - P[b]) + b2 * (x[e] - P[e])), ry = (x[ix + 1] - P[ix + 1]) - (b0 * (x[a + 1] - P[a + 1]) + b1 * (x[b + 1] - P[b + 1]) + b2 * (x[e + 1] - P[e + 1])), rz = (x[ix + 2] - P[ix + 2]) - (b0 * (x[a + 2] - P[a + 2]) + b1 * (x[b + 2] - P[b + 2]) + b2 * (x[e + 2] - P[e + 2]));
+        const rn = rx * nx + ry * ny + rz * nz, tx = rx - rn * nx, ty = ry - rn * ny, tz = rz - rn * nz, tlen = Math.sqrt(tx * tx + ty * ty + tz * tz);
+        if (tlen > 1e-12) {
+          const f = Math.min(1, (mu * (h - sd)) / tlen) / W;
+          x[ix] -= wi * f * tx; x[ix + 1] -= wi * f * ty; x[ix + 2] -= wi * f * tz;
+          x[a] += wa * b0 * f * tx; x[a + 1] += wa * b0 * f * ty; x[a + 2] += wa * b0 * f * tz;
+          x[b] += wb * b1 * f * tx; x[b + 1] += wb * b1 * f * ty; x[b + 2] += wb * b1 * f * tz;
+          x[e] += we * b2 * f * tx; x[e + 1] += we * b2 * f * ty; x[e + 2] += we * b2 * f * tz;
+        }
+      }
+    }
+    stats.pushes += pushes;
+  };
+  const run = (cl) => {
+    if (!cl.welded) return;
+    if (!ready) { xs.set(cl.x.subarray(0, 3 * n)); ready = true; tick = 0; }
+    if (tick++ % every === 0) broad(cl);
+    pass++;
+    narrow(cl);
+    run.moved = { at: moved, n: nm };
+    xs.set(cl.x.subarray(0, 3 * n));
+    stats.passes++;
+  };
+  run.reset = () => { ready = false; };
+  run.stats = stats;
+  run.tri = run;
+  run.debug = () => ({ candI, candT, nc, xs, T });
+  return run;
+}

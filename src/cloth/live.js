@@ -15,7 +15,7 @@ import { solveDistances, syncWelded, bendForces, wasmSubarray, forgetCompliance 
 import { edgeFields } from './fields.js';
 import { FAR } from './collider.js';
 import { ClusterSet, boneRemap, blend, invert34, xform, lerpPose, identityPose } from './clusters.js';
-import { makeSelfCollision } from './selfcollide.js';
+import { makeSelfCollision, makeLayerContact } from './selfcollide.js';
 
 export const LIVE = {
   fps: 60, substeps: 12, ladder: [12, 10], budgetMs: 9, // ladder floor 10: at 8 / 6 substeps long sleeves tore in fast arm motion (dance -> arm raise: x2.8 / x5.4); a slow machine drops time (maxCatchUp) instead
@@ -47,7 +47,13 @@ export const LIVE = {
   wd: { grace: 20, stretch: 2, stretchCount: 60, blowup: 8, deepCm: 2.5, deepCount: 25, speed: 600, window: 8, maxTrips: 3 },
 };
 // a bottom (collider legs 'split'): defaults over LIVE (see the constructor)
-export const BOTTOM = { stretchIters: 2, stretchOrder: 'hem', bandPass: { cm: 12, iters: 3 }, smoothPose: true };
+// layers: the cloth contact between layers (selfcollide.js makeLayerContact, WP26g): particle pairs within `reach` cm
+// (every `every` passes) give each particle the triangles near it; each pass pushes a particle to `h` cm on its side
+// of them. The particles it moved get the body contact again (step): where a pleat closes in the front hip crease the
+// layers on the skin were pushed under it by the cloth contact, the body contact pushed them back through the other
+// layer, and the pleat turned inside out (the lip of WP26). h 0.8: at 0.4 the closing pleat still jammed through.
+// LIVE { layers: null }: the old particle contact.
+export const BOTTOM = { layers: { reach: 1.6, margin: 1.0, every: 4, h: 0.8 }, stretchIters: 2, stretchOrder: 'hem', bandPass: { cm: 12, iters: 3 }, smoothPose: true };
 const HIST = 32; // poses kept (see LiveSim.H)
 const LEGS = { LeftUpLeg: 'Hips', RightUpLeg: 'Hips', LeftLeg: 'Hips', RightLeg: 'Hips' };
 
@@ -68,14 +74,15 @@ export class LiveSim {
     // and behind the knee went through themselves and showed their inside)
     const bottom = collider.C?.legs === 'split';
     const tri = this.P.triSelf !== undefined ? this.P.triSelf : bottom ? LIVE.triSelf : null;
-    this.self = this.P.G ? makeSelfCollision(c, this.P.G, { every: this.P.selfEvery, tri }) : job.D.self;
+    const layers = bottom && this.P.G && !tri ? (this.P.layers !== undefined ? this.P.layers : BOTTOM.layers) : null;
+    this.self = layers ? makeLayerContact(c, this.P.G, { every: this.P.selfEvery, ...layers }) : this.P.G ? makeSelfCollision(c, this.P.G, { every: this.P.selfEvery, tri }) : job.D.self;
     // ... run after the body contact, as the last position change of the substep: the body contact puts every
     // particle within `thickness` of the skin at that offset, so where two layers lie on the skin (a fold in
     // the hip crease, behind the knee, between the thighs) it pushed the outer one to the inner one's offset
     // and through it (thousands of new edge-face crossings per frame, undone and redone each substep). The
     // cloth contact after it puts the outer layer back on top; the next substep's body contact then meets
     // the layers in order.
-    this.selfLast = Boolean(tri) && this.P.selfLast !== false;
+    this.selfLast = this.P.selfLast === true || (Boolean(tri || layers) && this.P.selfLast !== false);
     this.foldEnd = bottom && this.P.foldEnd === true; // opt-in: measured no net gain (WP26c)
     // the scaled bending compliance lives next to the cloth's arrays (WebAssembly memory when homed)
     this.bendComp = c.bendCompLive && c.bendCompLive.length === c.bendComp.length ? c.bendCompLive : new Float64Array(c.bendComp.length);
@@ -354,8 +361,18 @@ export class LiveSim {
     while (k > 0 && H[k - 1].T >= t) k--;
     const b = H[k], a = H[Math.max(0, k - 1)];
     const u = b.T > a.T ? Math.min(1, Math.max(0, (t - a.T) / (b.T - a.T))) : 1;
-    if (this.P.smoothPose && u > 0 && u < 1 && k >= 2) hermitePose(H[k - 2], a, b, u, out);
+    const smooth = this.P.smoothPose && u > 0 && u < 1 && k >= 2;
+    if (smooth) hermitePose(H[k - 2], a, b, u, out);
     else lerpPose(a.P, b.P, u, out);
+    // (two recorded poses further apart than ~1.5 frames: a slow machine, the page feeding poses at 10 - 20 Hz, or
+    // the first poses after the start. The matrices' translation columns were interpolated on their own, but they are
+    // the joint's posed position minus the rotation applied to its rest position, ~100 cm from the origin: with the
+    // rotation turned by the normalised lerp and the column lerped, a bone's joint left its parent by
+    // (1 - cos(angle / 2)) x ~100 cm (163/68 at 50 ms per frame: the fingers 34 cm, the thigh 3 cm off the hip;
+    // the hands drawn as long spikes in the contact sheets). Here each joint's posed position is interpolated (with the
+    // same weights) and the translation follows from it and the interpolated rotation. At 60 poses a second (the
+    // gap one frame) the rotations change little and the old interpolation is kept unchanged.)
+    if (this.P.anchorJoints === true && u > 0 && u < 1 && b.T - a.T > 1.5 / this.P.fps && this.coll.heads) anchorJoints(out, this.coll.heads, smooth ? H[k - 2] : null, a, b, u);
     if (jiggle) for (let q = 0; q < 27; q++) this.Jc[q] = a.J[q] + u * (b.J[q] - a.J[q]); // soft-tissue offsets of that moment
   }
 
@@ -399,7 +416,7 @@ export class LiveSim {
       // rest-space bounds of that skin (+ 3 cm): the field is only looked up there (torso part)
       const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], bp = F.bodyPos;
       for (const s of legs) for (let q = 0; q < 3; q++) { const v = bp[3 * F.idx[s] + q]; box[q] = Math.min(box[q], v - 3); box[3 + q] = Math.max(box[3 + q], v + 3); }
-      this.coll.setFold(this.foldD, box);
+      this.coll.setFold(this.foldD, box, Int32Array.from(legs, (s) => F.idx[s]));
     }
     this.foldA.set(this.foldB);
     F.compute(Bend ?? this.coll.B, this.foldOut);
@@ -432,6 +449,7 @@ export class LiveSim {
       const o = 3 * idx[L[q]], e = 3 * q;
       d[o] = A[e] + u * (B[e] - A[e]); d[o + 1] = A[e + 1] + u * (B[e + 1] - A[e + 1]); d[o + 2] = A[e + 2] + u * (B[e + 2] - A[e + 2]);
     }
+    this.coll.foldVer++; // (collider.js: the corrective changed)
   }
 
   _still() { for (let i = 0; i < this.PA.length; i++) if (Math.abs(this.PA[i] - this.PB[i]) > 1e-5) return false; return true; }
@@ -508,6 +526,8 @@ export class LiveSim {
     } else this.coll.project(x, p, w, P.thickness, P.staticFriction, dt);
     if (this.floorY !== null) this._floor(x, p, w, P.staticFriction);
     if (this.selfLast) this.self(c); // (a bottom: after the body contact, see the constructor)
+    // (a bottom's layers: the particles the cloth contact moved get the body contact again, see BOTTOM)
+    if (this.self.moved?.n) this.coll.project(x, p, w, P.thickness, P.staticFriction, dt, this.self.moved);
     const vmax = P.maxRelSpeed;
     const far = this.coll.far, skipN = this.coll.skipN, skipCm = 0.5 * (FAR - P.thickness);
     let rel = 0, relSum = 0;
@@ -562,8 +582,8 @@ export class LiveSim {
     return xe;
   }
 
-  _discover() {
-    if (this.mid.length) this.coll.discover(this._ext(this.c.x, this.xe), this.we); else this.coll.discover(this.c.x, this.c.w);
+  _discover(list = null) {
+    if (this.mid.length) this.coll.discover(this._ext(this.c.x, this.xe), this.we, list); else this.coll.discover(this.c.x, this.c.w, list);
   }
 
   /** Stats, sleep and the watchdog (after every frame). */
@@ -630,6 +650,31 @@ export class LiveSim {
  * b = the mean velocity a -> b. Causal (no later pose is needed) and the body's velocity is continuous
  * from one recorded pose to the next. The rotation part re-orthonormalised as lerpPose does.
  */
+/**
+ * The translations of an interpolated pose (rotations already in out) from the interpolated posed joint positions:
+ * joint k at rest head h_k is at P_k h_k in each recorded pose; its interpolation (lerp, or hermitePose's weights when
+ * a0 is given) is where out puts it.
+ */
+function anchorJoints(out, heads, a0, a, b, u) {
+  let ca = 1 - u, cb = u, c0 = 0;
+  if (a0) {
+    const D = b.T - a.T, u2 = u * u, u3 = u2 * u;
+    const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+    const ta = a.T > a0.T ? D / (a.T - a0.T) : 0;
+    ca = h00 + (ta ? h10 * ta : -h10) - h11; cb = h01 + (ta ? 0 : h10) + h11; c0 = ta ? -h10 * ta : 0;
+  }
+  const PA = a.P, PB = b.P, P0 = a0?.P;
+  for (let o = 0, k = 0; o < out.length; o += 12, k++) {
+    const hx = heads[3 * k], hy = heads[3 * k + 1], hz = heads[3 * k + 2];
+    for (let r = 0; r < 3; r++) {
+      const q = o + 4 * r;
+      let p = ca * (PA[q] * hx + PA[q + 1] * hy + PA[q + 2] * hz + PA[q + 3]) + cb * (PB[q] * hx + PB[q + 1] * hy + PB[q + 2] * hz + PB[q + 3]);
+      if (c0) p += c0 * (P0[q] * hx + P0[q + 1] * hy + P0[q + 2] * hz + P0[q + 3]);
+      out[q + 3] = p - (out[q] * hx + out[q + 1] * hy + out[q + 2] * hz);
+    }
+  }
+}
+
 function hermitePose(a0, a, b, u, out) {
   const D = b.T - a.T, u2 = u * u, u3 = u2 * u;
   const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;

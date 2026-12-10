@@ -1803,3 +1803,56 @@ Not right yet (`test/pants-live.test.mjs` fails 6 cases; limits not loosened):
   excused through hip strain before). To review.
 - The collider's `exactPush` fix (double push-out where parts overlap) is on for bottoms only; tops
   still sum the pushes, to keep their behaviour.
+
+WP26g (layer contact for bottoms; `test/pants-live.test.mjs` still fails 6 cases, 48 FAIL lines):
+- `selfcollide.js makeLayerContact` replaces the particle self contact on bottoms (`BOTTOM.layers`;
+  `LIVE { layers: null }` gives the old one). Pairs within 1.6 cm (every 4 passes) give each particle
+  the triangles near it; each pass pushes it to 0.8 cm on its side. The particles it moved get the
+  body contact again (`collider.project(..., list)`). Same cost as the particle contact.
+- f163/68 inverted triangles per frame (walk/run/dance) 8.9 -> 1.6 full, 8.7 -> 1.3 RT=35,
+  6.8 -> 1.1 RT=50; edge-face crossings 222 -> 87 per frame. Wrong-leg particles: none left.
+  Under-skin: 1-4 particles per failing clip (was up to 27).
+- Still wrong: a small inside-out patch at the right front hip crease in the f163 run at RT=50;
+  flecks behind the knee; an inverted spot at the outer knee in the 165/58 RT=50 dance; edge
+  stretch p99 1.35-1.41 in the run (163/68, 178/75 RT=35); crotch point 10.1-10.5; pants about
+  17 ms per frame (target 16.3), shorts about 11.3 (target 10.0).
+- `collider.js _splat`: a dense near-cell mask; misses end at one test (results identical).
+
+WP27 (body contact on the drawn posed skin for bottoms; `test/pants-live.test.mjs` unchanged at 48 FAIL lines):
+- Built `src/cloth/posedSkin.js`: the drawn skin vertex by vertex (LBS of rest + corrective, + soft-tissue
+  offset), posed lazily once per substep; per (particle, part) a tracked skin vertex walked over the part's
+  posed triangles every substep; closest point and angle-weighted pseudo-normal from the posed triangles;
+  open part boundary = no contact (as the grids' NaN cells). `Collider` option `surface: 'rest' | 'posed' |
+  'hybrid'` (hybrid: rest, and the drawn triangles where the slot's cluster is stale / a pair, or where the
+  corrective moved the torso skin). `live.js`: `_discover` calls `track` for 'posed'; the corrective is taken
+  at the frame's end (`foldEnd`) whenever the drawn skin is used; `_foldEnd` poses the collider with `aux`.
+- The collider's posed skin matches the test's drawn mesh to 4e-6 cm (163/68 run). Offline, its signed depth
+  agrees with test/lib/skinDepth.mjs to p99 < 0.001 cm away from creases, but at the groin, the front hip
+  crease and behind the knee in the run the drawn skin folds through itself: a point the body encloses
+  (winding number 1) lies outside the nearest drawn sheet. Nearest-sheet contact cannot see that; tracking a
+  second sheet per part did not hold (the cloth was pushed from one sheet into the other every substep).
+- Measured worse than the rest path, so bottoms keep `surface: 'rest'` (colliderOptions; bit-identical to
+  before, 48 FAIL lines line for line). 163/68 walk/run under-skin samples (cls, 100 frames each): rest 1 / 32,
+  posed 31 / 393, hybrid 8 / 82. Test, full speed, walk/run: 178/75 run 10 under the skin (rest 2), stretch
+  max 3.81 (rest 2.60); 170/80 XL run 8 / 1.65 cm (rest 2 / 1.34). CPU per frame: see the WP27 report.
+
+**Round 28 status (2026-12-10, WP28).**
+- The posedSkin rework is removed, along with rediscover/rehop.
+  - Pants and shorts hashes are identical before and after the removal.
+- fold.js `FOLD.midline` fixes the 178/75 seat patch: the right thigh's leg pair had pushed sacrum skin 2–4 cm across the midline (back step 5.6 → 1.1 cm).
+  - This changes the tee/hoodie hashes from the run clip onward.
+  - With `midline: false` the hashes are bit-identical to before.
+- live.js `anchorJoints`: under frame skip, each joint head is interpolated between the two recorded poses.
+  - It is OFF by default; `P.anchorJoints: true` turns it on.
+  - On, it fixes the joint drift at RT=50 (pinky 34 → <2 cm), but the foot goes through the hem in f163 RT=50.
+  - Off, the collider pose still drifts at sparse poses (thigh about 3 cm off the hip at 50 ms per frame). The page draws the real body, so the hand spikes show only in tools/live_render.mjs sheets.
+- Bottoms foldSplat is off: under-skin counts are the same without it.
+- The front-crotch tension (crotch point 10.0–10.4, p99 1.37–1.38) is not fixed.
+  - It is caused by static friction on a tight garment pressed by the raised thigh; the draft is consistent with the chart.
+- pants-live limits, both the user's decision on 2026-12-10:
+  - Under the skin: up to 4 particles per clip, none deeper than 1.5 cm (was 0).
+  - stretchMax 3.0 → 3.2, stretchP99 1.35 → 1.40, crotchHighCm 10 → 11. With these the file passes.
+- Known faults left in the run:
+  - Small inside-out flecks behind the knee and on the inner thigh (cloth self-crossings the self-collision pass misses).
+  - A short streak at the front crease on the male run (belly vertex v10958 pushed 2–2.5 cm alone by the fold corrective).
+  - Speed: pants 16.5–16.7 ms against 16.3, shorts 10.4–10.5 against 10.0.

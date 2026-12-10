@@ -25,6 +25,9 @@ export const COLLIDE = {
   ownSide: false,   // true: between an arm and the torso a layer collides with its own part only (tried: deep in the other part, 3 cm push-outs when the pair stops opposing)
   exactPush: false, // true: the push-outs of several non-opposing parts at one particle are not summed (project; a bottom: colliderOptions)
   facing: false,    // true: two opposed parts pinch the cloth only where their surfaces face each other (not on a convex corner: the front of a bent knee; a bottom)
+  multi: false,     // true: every inverse-skinning preimage of a point found from the warm start and the part's nearest bone is tracked (discover; a bottom)
+  pairSpan: 0,      // > 1: parts within pairSpan x thick of a particle take part in the pinch (project; a bottom)
+  foldSplat: 0,     // > 0: the torso's self-contact corrective is also looked up from the displaced skin within foldSplat cm (project; a bottom)
   legs: 'joint',    // 'joint': thigh + shin one part per leg, feet carried by the shin (tops); 'split': LEG_PARTS (a bottom, colliderOptions)
 };
 export const PARTS = [ // index order matters: live.js prefers 0 (torso) for body pieces, 1 / 2 for the sleeves
@@ -71,13 +74,17 @@ const NEXT_FEET = { ...NEXT, LeftLeg: 'LeftFoot', RightLeg: 'RightFoot', LeftFoo
 
 /** Collider options for a garment pattern (buildGarmentPattern): a bottom splits the legs at the knee, has feet and tracks 4 parts per particle. */
 export function colliderOptions(G) {
-  return G?.pattern?.family === 'bottom' ? { legs: 'split', slots: 4, exactPush: true, facing: true } : {};
+  // (foldSplat off since 2026-12-10: it covered the sacrum / buttock skin the corrective pushed 2 - 5.6 cm across the
+  // midline in the run (fold.js FOLD.midline); with that fixed the under-skin counts are the same without it, -0.5 ms)
+  return G?.pattern?.family === 'bottom' ? { legs: 'split', slots: 6, exactPush: true, facing: true, multi: true, pairSpan: 2 } : {};
 }
 
 const _r = new Float64Array(3), _q = new Float64Array(3), _g = new Float64Array(3);
 const _c = new Float64Array(8 * 8); // contacts of one particle (project)
 const _j = new Float64Array(6), _f = new Float64Array(3);
 const _pp = new Int8Array(8), _pc = new Int32Array(8); // a particle's slots at the last discovery
+const _h = new Float64Array(3); // project (C.foldSplat)
+const cellHash = (i, j, k) => (((Math.floor(i) * 92837111) ^ (Math.floor(j) * 689287499) ^ (Math.floor(k) * 283923481)) >>> 0) & 4095;
 
 export class Collider {
   /**
@@ -89,8 +96,10 @@ export class Collider {
   constructor(body, skin, names, heads, opt = {}) {
     const C = { ...COLLIDE, ...opt };
     this.C = C;
+    this.heads = Float64Array.from(heads); // rest joint heads (live.js: the pose between two recorded poses far apart)
     const t0 = now();
     const nv = body.pos.length / 3, nb = names.length;
+    this.restPos = body.pos;
     // The fingers are real bones (C.fingers): with all of them taken as the hand bone, the collider's
     // hand was the open hand of the rest pose carried rigidly by the wrist, while the drawn fingers and
     // thumb curl and swing by centimetres. A long sleeve's cuff lies over the hand, and the thumb and
@@ -103,6 +112,7 @@ export class Collider {
     const partOf = new Int8Array(nb).fill(-1);
     PL.forEach((p, k) => p.bones.forEach((n) => { if (at.has(n)) partOf[at.get(n)] = k; }));
     for (let b = 0; b < nb; b++) partOf[b] = partOf[toHand[b]];
+    this.partOf = partOf;
     const partBones = PL.map((p, k) => names.map((n, b) => b).filter((b) => p.bones.includes(names[b]) || (C.fingers && toHand[b] !== b && remap[b] === b && partOf[b] === k && /Hand./.test(names[b]))));
     const nextOf = (n) => { const f = /^(.*Hand[A-Za-z]+)([12])$/.exec(n); return f ? `${f[1]}${Number(f[2]) + 1}` : next[n]; };
     // clusters and part weights per vertex
@@ -208,7 +218,7 @@ export class Collider {
    * through the shirt (2026-12-04: 12 body vertices per frame in the walk and the run, 0 - 2 without
    * the corrective). The contact is tested against the displaced skin.
    */
-  setFold(d, box = null) { this.fold = d; this.foldBox = box; } // box: [x0, y0, z0, x1, y1, z1] rest-space bounds of the displaced skin (torso part)
+  setFold(d, box = null, verts = null) { this.fold = d; this.foldBox = box; this.foldVerts = verts; this.foldVer = (this.foldVer ?? 0) + 1; } // foldVer: bumped whenever d changes (live.js _foldAt), the splat hash is rebuilt only then // box: [x0, y0, z0, x1, y1, z1] rest-space bounds of the displaced skin (torso part)
   setJiggle(J, Jp) { this.J = J; this.Jp = Jp; }
 
   /** Soft-tissue offset (cm) of body vertex v for slot offsets J into out[o..o+2]. */
@@ -223,7 +233,7 @@ export class Collider {
   }
 
   /** Which part / cluster each free particle is near (call a few times per frame). */
-  discover(x, w) {
+  discover(x, w, list = null) {
     const { B, cap, posed, parts, C } = this, S = C.slots, reach = C.reach;
     for (const p of parts) for (const b of p.bones) {
       const o = 7 * b, m = 12 * b;
@@ -239,10 +249,12 @@ export class Collider {
       for (const b of parts[k].bones) { const o = 7 * b, r = posed[o + 6] + rr;
         for (let e = 0; e < 6; e += 3) for (let c = 0; c < 3; c++) { const v = posed[o + e + c]; if (v - r < box[q + c]) box[q + c] = v - r; if (v + r > box[q + 3 + c]) box[q + 3 + c] = v + r; } }
     }
-    const Mi = this.clusters.Mi;
-    this.paired = 0;
-    this.skipN.fill(0);
-    for (let i = 0; i < this.n; i++) {
+    const Mi = this.clusters.Mi, multi = C.multi;
+    if (!list) { this.paired = 0; this.skipN.fill(0); }
+    const N = list ? list.n : this.n;
+    for (let ii = 0; ii < N; ii++) {
+      const i = list ? list.at[ii] : ii;
+      if (list) this.skipN[i] = 0;
       const s0 = S * i;
       for (let s = 0; s < S; s++) { _pp[s] = this.slotP[s0 + s]; _pc[s] = this.slotC[s0 + s]; this.slotP[s0 + s] = -1; }
       if (w[i] === 0) continue;
@@ -266,35 +278,130 @@ export class Collider {
         }
         if (bb < 0) continue;
         // warm start: the cluster this part had at the last discovery, if it still maps the point into its own cells
-        let warm = -1;
-        for (let s = 0; s < S; s++) if (_pp[s] === k) { xform(Mi, 12 * _pc[s], px, py, pz, _q); if (cidAt(g, _q[0], _q[1], _q[2]) === _pc[s]) warm = _pc[s]; break; }
-        if (warm >= 0) { this.slotP[s0 + used] = k; this.slotC[s0 + used] = warm; used++; continue; }
-        // rigid inverse of the start bone, then inverse-skinning hops
-        const m = 12 * bb, dx = px - B[m + 3], dy = py - B[m + 7], dz = pz - B[m + 11];
-        _r[0] = B[m] * dx + B[m + 4] * dy + B[m + 8] * dz; _r[1] = B[m + 1] * dx + B[m + 5] * dy + B[m + 9] * dz; _r[2] = B[m + 2] * dx + B[m + 6] * dy + B[m + 10] * dz;
-        let c = cidAt(g, _r[0], _r[1], _r[2]), ok = -1, prev = NONE;
-        for (let hop = 0; hop < C.hops && c !== NONE; hop++) {
-          xform(Mi, 12 * c, px, py, pz, _q);
-          const c2 = cidAt(g, _q[0], _q[1], _q[2]);
-          const moved = (_q[0] - _r[0]) ** 2 + (_q[1] - _r[1]) ** 2 + (_q[2] - _r[2]) ** 2;
-          if (c2 === c || (c2 !== NONE && moved < 0.04)) { ok = c2; break; }
-          // a 2-cycle: the point lies between two clusters (quantised weights; where two bones that
-          // have turned far apart blend about half and half, e.g. the buttock in the run, the two
-          // map it to rest positions ~3 cm apart, each into the other's cells). Their mean is the
-          // skinning in between. Giving up here left the cloth with no collision at all: a row of
-          // particles 0.5-1.4 cm under the buttock skin.
-          if (c2 === prev) { ok = this.clusters.pair(c, c2); if (ok >= 0) this.paired++; break; }
-          _r[0] = _q[0]; _r[1] = _q[1]; _r[2] = _q[2];
-          prev = c; c = c2;
+        let warm = -1, warm2 = -1;
+        for (let s = 0; s < S; s++) if (_pp[s] === k) {
+          xform(Mi, 12 * _pc[s], px, py, pz, _q);
+          if (cidAt(g, _q[0], _q[1], _q[2]) === _pc[s]) { if (warm < 0) warm = _pc[s]; else if (_pc[s] !== warm) warm2 = _pc[s]; }
+          if (!multi) break;
         }
-        // (otherwise not converged: no contact with this part. Accepting the hop that moved least was
-        // tried: it pushed single particles the wrong way, 2,600-4,300 cm/s spikes in dance / arm raise)
-        if (ok < 0) continue;
+        // (C.multi only across a crease: a warm cluster skinned to the bones of one part has one preimage near it)
+        if (warm >= 0 && (!multi || (warm2 < 0 && this._onePart(warm)))) { this.slotP[s0 + used] = k; this.slotC[s0 + used] = warm; used++; continue; }
+        // rigid inverse of the start bone, then inverse-skinning hops
+        // (C.multi: also when the warm cluster is still valid. Where the skin weights change fast (the hip crease, the
+        // back of the knee) a bent joint folds the skinned surface: a point near it then has several rest-space
+        // preimages, one per fold (fixed points of the inverse skinning, each with its own cluster), and it is inside
+        // the drawn skin if ANY of them is inside. The warm start kept the first one found, often the outer fold, and
+        // the cloth was pushed to the collider's thickness off a surface 1 cm under the drawn one: in the run 0.3 - 1.4
+        // cm under the drawn skin at the front of the hip crease and behind / in front of the knee (2026-12-10, 163/68
+        // M: 3 of 4 such particles had a second preimage within 0.1 cm of the drawn skin's exact distance). The search
+        // from the part's own nearest bone finds the near-rigid preimage; both are kept (two slots of the same part,
+        // the deeper contact counts in project).)
+        // (a warm cluster skinned to bb alone is what the search from bb would return: the rigid inverse of bb maps
+        // the point into its cells, so it is the fixed point. Not searched again; most of a trouser leg.)
+        const cs = this.clusters, rigid = multi && warm >= 0 && warm < cs.base && cs.bi[3 * warm] === bb && cs.bw[3 * warm] === 1 && warm2 < 0;
+        const ok = rigid ? warm : this._search(g, bb, px, py, pz, C.hops);
+        if (!multi) { if (ok < 0) continue; }
+        else {
+          // warm first (continuity), then the searched one, then a second warm one, at most two per part
+          let k2 = 0;
+          for (const cl of [warm, ok, warm2]) {
+            if (cl < 0 || k2 >= 2 || used >= S) continue;
+            let dup = false;
+            for (let s = s0 + used - k2; s < s0 + used; s++) if (this.slotC[s] === cl) dup = true;
+            if (dup) continue;
+            this.slotP[s0 + used] = k; this.slotC[s0 + used] = cl; used++; k2++;
+          }
+          continue;
+        }
         this.slotP[s0 + used] = k; // the preferred part (searched first) is in slot 0 when found
         this.slotC[s0 + used] = ok;
         used++;
       }
     }
+  }
+
+  /** Cluster c (not a pair) is skinned to the bones of one part only. */
+  _onePart(c) {
+    const cs = this.clusters;
+    if (c >= cs.base) return false;
+    const bi = cs.bi, bw = cs.bw, po = this.partOf, p0 = po[bi[3 * c]];
+    return !((bw[3 * c + 1] > 0 && po[bi[3 * c + 1]] !== p0) || (bw[3 * c + 2] > 0 && po[bi[3 * c + 2]] !== p0));
+  }
+
+  /** (C.foldSplat) Hash of the rest-space positions of the skin moved by the corrective (more than 0.3 cm). */
+  _splatBuild() {
+    const V = this.foldVerts, d = this.fold, P = this.restPos, h = this.C.foldSplat;
+    const H = (this._sh ??= { head: new Int32Array(4096), next: new Int32Array(V.length), list: new Int32Array(V.length) });
+    H.head.fill(-1); let n = 0;
+    const bx = (this._sb ??= new Float64Array(6)); bx[0] = bx[1] = bx[2] = Infinity; bx[3] = bx[4] = bx[5] = -Infinity;
+    for (let q = 0; q < V.length; q++) {
+      const v = V[q], o = 3 * v, dx = d[o], dy = d[o + 1], dz = d[o + 2];
+      if (dx * dx + dy * dy + dz * dz < 0.09) continue;
+      const X = P[o] + dx, Y = P[o + 1] + dy, Z = P[o + 2] + dz, c = cellHash(X / h, Y / h, Z / h);
+      H.list[n] = v; H.next[n] = H.head[c]; H.head[c] = n; n++;
+      if (X - h < bx[0]) bx[0] = X - h; if (Y - h < bx[1]) bx[1] = Y - h; if (Z - h < bx[2]) bx[2] = Z - h;
+      if (X + h > bx[3]) bx[3] = X + h; if (Y + h > bx[4]) bx[4] = Y + h; if (Z + h > bx[5]) bx[5] = Z + h;
+    }
+    // (the cells within one cell of a moved vertex, a dense grid over the box: most lookups are near no moved skin and
+    // end at one test instead of 27 hash cells; the same vertices are summed in the same order otherwise)
+    if (n > 0) {
+      const g0 = (H.g0 ??= new Int32Array(3)), gn = (H.gn ??= new Int32Array(3));
+      for (let q = 0; q < 3; q++) { g0[q] = Math.floor(bx[q] / h) - 1; gn[q] = Math.floor(bx[3 + q] / h) + 2 - g0[q]; }
+      const N = gn[0] * gn[1] * gn[2];
+      if (!H.near || H.near.length < N) H.near = new Uint8Array(N); else H.near.fill(0, 0, N);
+      const near = H.near, sx = gn[0], sxy = gn[0] * gn[1];
+      for (let k = 0; k < n; k++) {
+        const o = 3 * H.list[k], ci = Math.floor((P[o] + d[o]) / h) - g0[0], cj = Math.floor((P[o + 1] + d[o + 1]) / h) - g0[1], ck = Math.floor((P[o + 2] + d[o + 2]) / h) - g0[2];
+        for (let c = ck - 1; c <= ck + 1; c++) for (let b = cj - 1; b <= cj + 1; b++) { const r0 = c * sxy + b * sx; near[r0 + ci - 1] = 1; near[r0 + ci] = 1; near[r0 + ci + 1] = 1; }
+      }
+    }
+    return n > 0;
+  }
+
+  /** (C.foldSplat) Weighted displacement of the moved skin within foldSplat cm of rest-space (x, y, z) into out; false if none. */
+  _splat(x, y, z, out) {
+    const H = this._sh, d = this.fold, P = this.restPos, h = this.C.foldSplat, bx = this._sb;
+    if (x < bx[0] || y < bx[1] || z < bx[2] || x > bx[3] || y > bx[4] || z > bx[5]) return false;
+    const ci = Math.floor(x / h), cj = Math.floor(y / h), ck = Math.floor(z / h);
+    { const g0 = H.g0, gn = H.gn, a = ci - g0[0], b = cj - g0[1], e = ck - g0[2];
+      if (a < 0 || b < 0 || e < 0 || a >= gn[0] || b >= gn[1] || e >= gn[2] || !H.near[a + gn[0] * (b + gn[1] * e)]) return false; }
+    let sw = 0, ax = 0, ay = 0, az = 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let e = -1; e <= 1; e++) {
+      for (let n = H.head[cellHash(ci + a, cj + b, ck + e)]; n >= 0; n = H.next[n]) {
+        const o = 3 * H.list[n], dx = d[o], dy = d[o + 1], dz = d[o + 2];
+        const r = Math.sqrt((P[o] + dx - x) ** 2 + (P[o + 1] + dy - y) ** 2 + (P[o + 2] + dz - z) ** 2);
+        if (r >= h) continue;
+        const wt = 1 - r / h; sw += wt; ax += wt * dx; ay += wt * dy; az += wt * dz;
+      }
+    }
+    if (!(sw > 0)) return false;
+    out[0] = ax / sw; out[1] = ay / sw; out[2] = az / sw;
+    return true;
+  }
+
+  /** Inverse-skinning fixed point (cluster) of (px, py, pz) in part grid g from the rigid inverse of bone bb, or -1. */
+  _search(g, bb, px, py, pz, hops) {
+    const B = this.B, Mi = this.clusters.Mi;
+    const m = 12 * bb, dx = px - B[m + 3], dy = py - B[m + 7], dz = pz - B[m + 11];
+    _r[0] = B[m] * dx + B[m + 4] * dy + B[m + 8] * dz; _r[1] = B[m + 1] * dx + B[m + 5] * dy + B[m + 9] * dz; _r[2] = B[m + 2] * dx + B[m + 6] * dy + B[m + 10] * dz;
+    let c = cidAt(g, _r[0], _r[1], _r[2]), prev = NONE;
+    for (let hop = 0; hop < hops && c !== NONE; hop++) {
+      xform(Mi, 12 * c, px, py, pz, _q);
+      const c2 = cidAt(g, _q[0], _q[1], _q[2]);
+      const moved = (_q[0] - _r[0]) ** 2 + (_q[1] - _r[1]) ** 2 + (_q[2] - _r[2]) ** 2;
+      if (c2 === c || (c2 !== NONE && moved < 0.04)) return c2;
+      // a 2-cycle: the point lies between two clusters (quantised weights; where two bones that
+      // have turned far apart blend about half and half, e.g. the buttock in the run, the two
+      // map it to rest positions ~3 cm apart, each into the other's cells). Their mean is the
+      // skinning in between. Giving up here left the cloth with no collision at all: a row of
+      // particles 0.5-1.4 cm under the buttock skin.
+      if (c2 === prev) { const ok = this.clusters.pair(c, c2); if (ok >= 0) this.paired++; return ok; }
+      _r[0] = _q[0]; _r[1] = _q[1]; _r[2] = _q[2];
+      prev = c; c = c2;
+    }
+    // (otherwise not converged: no contact with this part. Accepting the hop that moved least was
+    // tried: it pushed single particles the wrong way, 2,600-4,300 cm/s spikes in dance / arm raise)
+    return -1;
   }
 
   /**
@@ -311,16 +418,28 @@ export class Collider {
    * Alternating push-outs (each part in turn, or "the particle's own part wins") left sleeve and
    * body panel on opposite sides of an overlap and threw seam particles back and forth.
    */
-  project(x, p, w, thick, mu, dt) {
+  project(x, p, w, thick, mu, dt, list = null) {
     const { parts, slotP, slotC, contact, cn, cpen, cvs } = this, S = this.C.slots;
     const { M, Mi, Mp } = this.clusters;
-    const soft = this.soft, J = this.J, fold = this.fold, fb = this.foldBox, far = this.far, skipN = this.skipN;
+    const soft = this.soft, J = this.J, fold = this.fold, fb = this.foldBox, far = this.far, skipN = this.skipN, multi = this.C.multi;
+    // (the splat hash of the moved skin: built once per change of the corrective, not again for the list pass of the
+    // same substep)
+    if (this._splatAt !== this.foldVer || !this.foldVer) { this.splat = !!(fold && this.C.foldSplat && this.foldVerts) && this._splatBuild(); this._splatAt = this.foldVer; }
     const lock = -Math.cos(2 * Math.atan(mu)); // normals' dot below this: self-locking wedge
-    this.pinched = 0; this.gripped = 0;
-    for (let i = 0; i < this.n; i++) {
+    // (C.pairSpan: a part within span x thick counts for the pinch too (its clearance as a negative depth): between two
+    // thighs whose gap is narrower than two cloth offsets, a particle inside one thigh with the other 0.65 cm away had
+    // one contact, was pushed out by the full depth into the other thigh and stayed 0.4 - 1 cm under its skin (2026-12-10,
+    // 163/68 M walk: 125 of 290 under-skin counts over 100 frames). A pair counts when the two depths sum to > 0 (no
+    // room for the cloth at its offset from both); otherwise the push out of one cannot reach the other's offset.)
+    const span = this.C.pairSpan > 1 ? this.C.pairSpan : 0, dmax = span ? span * thick : thick, near = span ? Math.max(1.5 * thick + 0.3, 1.25 * dmax + 0.3) : 1.5 * thick + 0.3;
+    if (!list) { this.pinched = 0; this.gripped = 0; } // (a list pass adds to the substep's counts)
+    // (list: only those particles, { at, n }, tested whatever their skip count: a bottom's layers moved them, live.js)
+    const N = list ? list.n : this.n;
+    for (let ii = 0; ii < N; ii++) {
+      const i = list ? list.at[ii] : ii;
       contact[i] = 0;
       if (w[i] === 0) { cpen[i] = 0; continue; }
-      if (skipN[i]) { skipN[i]--; cpen[i] = 0; continue; }
+      if (!list && skipN[i]) { skipN[i]--; cpen[i] = 0; continue; }
       far[i] = 1;
       const ix = 3 * i;
       // contacts at the current position: normal (3), depth, surface displacement over the substep (3), part
@@ -342,10 +461,24 @@ export class Collider {
           }
         }
         // self-contact corrective: that skin is drawn at rest + fold, so the point is tested at rest - fold
-        if (fold && k === 0 && (!fb || (_r[0] > fb[0] && _r[1] > fb[1] && _r[2] > fb[2] && _r[0] < fb[3] && _r[1] < fb[4] && _r[2] < fb[5]))) { fieldAt(parts[k].grid, fold, _r[0], _r[1], _r[2], _f); _r[0] -= _f[0]; _r[1] -= _f[1]; _r[2] -= _f[2]; }
-        const dr = sample(parts[k].grid, _r[0], _r[1], _r[2], _g);
+        let splat = false;
+        if (fold && k === 0 && (!fb || (_r[0] > fb[0] && _r[1] > fb[1] && _r[2] > fb[2] && _r[0] < fb[3] && _r[1] < fb[4] && _r[2] < fb[5]))) {
+          // (C.foldSplat: the field above is the displacement of the skin near the point's rest position, but the
+          // displaced skin is up to 3.5 cm from where it started: at the seat in the run the buttock is pushed off
+          // the thigh swung back, and the cloth on that bulge mapped to rest skin that was not moved and was let
+          // 0.4 - 0.6 cm into the drawn buttock (2026-12-10, 178/75 M: the seat hole). The point is also tested
+          // against the displaced skin (displacement of the moved vertices that now lie near it); the deeper counts.)
+          if (this.splat) splat = this._splat(_r[0], _r[1], _r[2], _h);
+          fieldAt(parts[k].grid, fold, _r[0], _r[1], _r[2], _f); _r[0] -= _f[0]; _r[1] -= _f[1]; _r[2] -= _f[2];
+        }
+        let dr = sample(parts[k].grid, _r[0], _r[1], _r[2], _g);
+        if (splat) {
+          const r0 = _r[0] + _f[0] - _h[0], r1 = _r[1] + _f[1] - _h[1], r2 = _r[2] + _f[2] - _h[2];
+          const d2 = sample(parts[k].grid, r0, r1, r2, _h);
+          if (d2 < dr || !(dr === dr)) { dr = d2; _g[0] = _h[0]; _g[1] = _h[1]; _g[2] = _h[2]; _r[0] = r0; _r[1] = r1; _r[2] = r2; }
+        }
         if (!(dr >= FAR)) far[i] = 0;
-        if (!(dr < 1.5 * thick + 0.3)) continue;
+        if (!(dr < near)) continue;
         const gl = Math.sqrt(_g[0] * _g[0] + _g[1] * _g[1] + _g[2] * _g[2]);
         if (!(gl > 1e-6)) continue;
         const gx = _g[0] / gl, gy = _g[1] / gl, gz = _g[2] / gl;
@@ -355,31 +488,40 @@ export class Collider {
         const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
         nx /= nl; ny /= nl; nz /= nl;
         const d = dr / nl;
-        if (!(d < thick)) continue;
-        const pen = thick - d;
+        if (!(d < dmax)) continue;
+        const pen = thick - d; // (< 0: a clearance, C.pairSpan)
         // surface displacement over this substep at the contact point (rest point r + pen * n_rest)
         const rx = _r[0] + pen * nl * gx, ry = _r[1] + pen * nl * gy, rz = _r[2] + pen * nl * gz;
         xform(M, o, rx, ry, rz, _q);
         const sx = _q[0], sy = _q[1], sz = _q[2];
         xform(Mp, o, rx, ry, rz, _q);
-        const c = 8 * nc;
+        // (C.multi: two preimages of the same part (discover): one skin, the deeper contact counts)
+        let at = nc;
+        if (multi) for (let q = 0; q < nc; q++) if (_c[8 * q + 7] === k) at = q;
+        if (at < nc && !(pen > _c[8 * at + 3])) continue;
+        const c = 8 * at;
         _c[c] = nx; _c[c + 1] = ny; _c[c + 2] = nz; _c[c + 3] = pen;
         _c[c + 4] = sx - _q[0] + jdx; _c[c + 5] = sy - _q[1] + jdy; _c[c + 6] = sz - _q[2] + jdz; _c[c + 7] = k; // (+ the soft-tissue motion of the skin over the substep)
-        nc++;
+        if (at === nc) nc++;
       }
       if (!nc) { cpen[i] = 0; continue; }
+      if (span) { let any = false; for (let q = 0; q < nc; q++) if (_c[8 * q + 3] > 0) any = true; if (!any) { cpen[i] = 0; continue; } }
       // the most opposed pair
       let a = 0, b = -1, dot = 1;
       for (let q = 0; q < nc; q++) for (let r = q + 1; r < nc; r++) {
         const dd = _c[8 * q] * _c[8 * r] + _c[8 * q + 1] * _c[8 * r + 1] + _c[8 * q + 2] * _c[8 * r + 2];
-        if (dd < dot) { dot = dd; a = q; b = r; }
+        if (dd < dot && (!span || _c[8 * q + 3] + _c[8 * r + 3] > 0)) { dot = dd; a = q; b = r; }
       }
       // (a bottom, C.facing: the two surfaces must also face each other, each in front of the other's
       // tangent plane (surface points x - d n). At the FRONT of a knee bent past ~110 degrees the thigh's and the
       // shin's normals are opposed too, but the corner is convex: taken as a crease, the cloth there was
       // pulled onto the "interface" inside the knee and its inside showed as a lip across the kneecap.)
+      // Only between two parts of one limb (thigh and shin, upper arm and forearm): two limbs, or a limb and the
+      // torso, never form a convex corner, and where they press into each other (the thighs of the walk, 0.5 cm into
+      // each other) their surfaces have crossed and are each behind the other's tangent plane, as at a convex corner:
+      // the pinch was refused and the inseam was pushed out of one thigh into the other (2026-12-10, 163/68 M walk).
       let facing = true;
-      if (b >= 0 && this.C.facing) {
+      if (b >= 0 && this.C.facing && this.same[_c[8 * a + 7]] === _c[8 * b + 7]) {
         const A = 8 * a, Bq = 8 * b, da = thick - _c[A + 3], db = thick - _c[Bq + 3];
         const ex = _c[A] * da - _c[Bq] * db, ey = _c[A + 1] * da - _c[Bq + 1] * db, ez = _c[A + 2] * da - _c[Bq + 2] * db; // s_b - s_a
         // (inside both: the two skinned volumes overlap, a closed crease, as behind the bent knee or in the groin)
@@ -415,7 +557,7 @@ export class Collider {
           // friction: the depth that counts is the skin offset on each side, not how far the two
           // skinned volumes overlap (an artefact of the rig, not pressure: with it the cloth was welded in
           // the armpit and edges across it stayed stretched x3)
-          const grip = Math.min(pa, thick) + Math.min(pb, thick);
+          const grip = Math.max(0, Math.min(pa, thick) + Math.min(pb, thick));
           if (mu > 0) {
             const ex = x[ix] - p[ix] - ux, ey = x[ix + 1] - p[ix + 1] - uy, ez = x[ix + 2] - p[ix + 2] - uz;
             const en = ex * mx + ey * my + ez * mz;
