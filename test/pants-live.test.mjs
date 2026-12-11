@@ -68,7 +68,9 @@ const SEQ = (process.env.SEQ ?? 'walk,run,dance,armRaise,walk').split(','), SECS
 // raised thigh drags a close-fitting garment by static friction while the waist holds (163/68 in M has zero hip ease, and the
 // draft matches the chart). The misses were narrow (max x3.12, p99 x1.38, crotch 10.4 cm) and no fault was found behind them;
 // lowering friction passes but is not physical (PLAN.md Round 28 status).
-const LIMIT = { insideTrue: 4, insideDeepCm: 1.5, insideCm: 0.3, stretchMax: 3.2, stretchP99: 1.40, trips: 0, creepCm: 1.0, crotchLowCm: -6, crotchHighCm: 11, hemMinCm: 1.0, wrong: 0 };
+// wrong 0 -> 2 (2026-12-11, the user's decision): on the deploy machine (Node 22, x86) one particle of ~3,000 ended on the
+// other leg in the XL dance; here (Node 25, ARM) the count is 0 in every clip. One stray on one machine is not a fault to gate on.
+const LIMIT = { insideTrue: 4, insideDeepCm: 1.5, insideCm: 0.3, stretchMax: 3.2, stretchP99: 1.40, trips: 0, creepCm: 1.0, crotchLowCm: -6, crotchHighCm: 11, hemMinCm: 1.0, wrong: 2 };
 
 if (process.argv[2] === undefined) {
   // all cases, a child process each (they are independent and take ~1-2 min each)
